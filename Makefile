@@ -132,7 +132,8 @@ TEST_BINS := \
 	$(BUILD_DIR)/test_tmpfs \
 	$(BUILD_DIR)/test_syscalls \
 	$(BUILD_DIR)/test_list \
-	$(BUILD_DIR)/test_bitmap
+	$(BUILD_DIR)/test_bitmap \
+	$(BUILD_DIR)/test_pmm \	
 
 # ----------------------------------------------------------------------
 # Phony targets
@@ -297,6 +298,15 @@ $(BUILD_DIR)/test_syscalls: tests/test_syscalls.c
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(TEST_CFLAGS) \
 		tests/test_syscalls.c \
+		-o $@
+
+$(BUILD_DIR)/test_pmm: tests/test_pmm.c
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(TEST_CFLAGS) \
+		kernel/lib/bitmap.c \
+		kernel/mm/pmm.c \
+		tests/test_pmm.c \
+		tests/assert.c \
 		-o $@
 
 test: $(TEST_BINS)
