@@ -1,15 +1,41 @@
+#ifndef PMM_H
+#define PMM_H
+
 #include <lib/bitmap.h>
 
-#define PAGE_SIZE       4096
 #define RAM_SIZE        (128 * 1024 * 1024)
 #define RESERVED_MEMORY (1 * 1024 * 1024)
 
 #define PMM_MAX_FRAMES (RAM_SIZE / PAGE_SIZE)
 
+#define PAGE_RESERVED  (1U << 0)  // Physical frame is reserved
+#define PAGE_ALLOCATED (1U << 1)  // Physical frame is allocated
+#define PAGE_FREE     (1U << 2)  // Physical frame is free
+
+#define PAGE_SIZE       4096
+#define PAGE_RESERVED  (1 << 0)
+#define PAGE_ALLOCATED (1 << 1)
+
+struct page {
+    uint32_t flags;
+    uint32_t ref_count;
+};
+
+void pmm_init_impl(struct bitmap *bitmap, uint8_t *storage, struct page *pages, size_t frames);
+size_t pmm_free_pages_impl(struct bitmap *bitmap);
+size_t pmm_total_pages_impl(struct bitmap *bitmap);
+size_t pmm_alloc_page_impl(struct bitmap *bitmap);
+size_t pmm_free_page_impl(
+    struct bitmap *bitmap,
+    struct page *pages,
+    size_t frames,
+    struct page *page
+);
+
 void pmm_init(void);
-
-void *pmm_alloc_page(void);
-void pmm_free_page(void *page);
-
 size_t pmm_free_pages(void);
 size_t pmm_total_pages(void);
+size_t pmm_alloc_page(void);
+size_t pmm_free_page(struct page *page);
+
+#endif

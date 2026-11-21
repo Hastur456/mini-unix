@@ -133,7 +133,7 @@ TEST_BINS := \
 	$(BUILD_DIR)/test_syscalls \
 	$(BUILD_DIR)/test_list \
 	$(BUILD_DIR)/test_bitmap \
-	$(BUILD_DIR)/test_pmm \	
+	$(BUILD_DIR)/test_pmm 
 
 # ----------------------------------------------------------------------
 # Phony targets
