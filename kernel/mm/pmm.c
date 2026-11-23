@@ -27,8 +27,26 @@ size_t pmm_total_pages_impl(struct bitmap *bitmap) {
     return bitmap->bits;
 }
 
-size_t pmm_alloc_page_impl(struct bitmap *bitmap) {
+size_t pmm_alloc_page_impl(
+    struct bitmap *bitmap,
+    struct page *pages,
+    size_t frames
+) {
+    if (bitmap == NULL || pages == NULL) return (size_t)-1;
+
+    if (bitmap->data == NULL) return (size_t)-1;
+
     size_t pfn = bitmap_find_first_clear(bitmap);
+
+    if (pfn >= frames || pfn >= bitmap->bits) return (size_t)-1;
+
+    if (pages[pfn].flags & (PAGE_RESERVED | PAGE_ALLOCATED)) return (size_t)-1;
+
+    bitmap_set(bitmap, pfn);
+
+    pages[pfn].flags &= ~(PAGE_RESERVED | PAGE_FREE);
+    pages[pfn].flags |= PAGE_ALLOCATED;
+    pages[pfn].ref_count = 1;
 
     return pfn;
 }
@@ -76,6 +94,66 @@ size_t pmm_free_page_impl(
     return page_number;
 }
 
+size_t pmm_release_region_impl(
+    struct bitmap *bitmap,
+    struct page *pages,
+    size_t frames,
+    uintptr_t start,
+    size_t size
+) {
+    if (bitmap == NULL || pages == NULL || size == 0)
+        return (size_t)-1;
+
+    if (bitmap->data == NULL)
+        return (size_t)-1;
+
+    if (start > UINTPTR_MAX - size)
+        return (size_t)-1;
+
+    uintptr_t end = start + size;
+
+    /* Round start up to the next complete page. */
+    size_t first_pfn = start / PAGE_SIZE;
+
+    if (start % PAGE_SIZE != 0)
+        first_pfn++;
+
+    /* Round end down. End is exclusive. */
+    size_t last_pfn = end / PAGE_SIZE;
+
+    if (first_pfn >= last_pfn)
+        return (size_t)-1;
+
+    if (first_pfn >= frames || first_pfn >= bitmap->bits)
+        return (size_t)-1;
+
+    if (last_pfn > frames)
+        last_pfn = frames;
+
+    if (last_pfn > bitmap->bits)
+        last_pfn = bitmap->bits;
+
+    size_t released = 0;
+
+    for (size_t pfn = first_pfn; pfn < last_pfn; pfn++) {
+        if (!(pages[pfn].flags & PAGE_RESERVED))
+            continue;
+
+        if (pages[pfn].flags & PAGE_ALLOCATED)
+            continue;
+
+        bitmap_clear(bitmap, pfn);
+
+        pages[pfn].flags &= ~(PAGE_RESERVED | PAGE_FREE);
+        pages[pfn].flags |= PAGE_FREE;
+        pages[pfn].ref_count = 0;
+
+        released++;
+    }
+
+    return released;
+}
+
 void pmm_init(void) {
     pmm_init_impl(
         &pmm_bitmap,
@@ -94,7 +172,11 @@ size_t pmm_total_pages(void) {
 }
 
 size_t pmm_alloc_page(void) {
-    return pmm_alloc_page_impl(&pmm_bitmap);
+    return pmm_alloc_page_impl(
+        &pmm_bitmap,
+        pages,
+        PMM_MAX_FRAMES
+    );
 }
 
 size_t pmm_free_page(struct page *page) {
@@ -103,5 +185,15 @@ size_t pmm_free_page(struct page *page) {
         pages,
         PMM_MAX_FRAMES,
         page
+    );
+}
+
+size_t pmm_release_region(uintptr_t start, size_t size) {
+    return pmm_release_region_impl(
+        &pmm_bitmap,
+        pages,
+        PMM_MAX_FRAMES,
+        start,
+        size
     );
 }
