@@ -17,6 +17,7 @@ struct page {
     uint32_t flags;
     uint32_t ref_count;
 };
+struct multiboot_info;
 
 void pmm_init_impl(struct bitmap *bitmap, uint8_t *storage, struct page *pages, size_t frames);
 size_t pmm_free_pages_impl(struct bitmap *bitmap);
@@ -28,6 +29,7 @@ size_t pmm_free_page_impl(
     size_t frames,
     struct page *page
 );
+
 size_t pmm_release_region_impl(
     struct bitmap *bitmap,
     struct page *pages,
@@ -35,8 +37,22 @@ size_t pmm_release_region_impl(
     uintptr_t start,
     size_t size
 );
+size_t pmm_mark_region_free_impl(
+    struct bitmap *bitmap,
+    struct page *pages,
+    size_t frames,
+    uint64_t start,
+    uint64_t size
+);
+size_t pmm_reserve_region_impl(
+    struct bitmap *bitmap,
+    struct page *pages,
+    size_t frames,
+    uintptr_t start,
+    size_t size
+);
 
-void pmm_init(void);
+void pmm_init(const struct multiboot_info *mbi);
 size_t pmm_free_pages(void);
 size_t pmm_total_pages(void);
 size_t pmm_alloc_page(void);

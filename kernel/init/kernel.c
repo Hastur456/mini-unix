@@ -16,11 +16,23 @@
 #include <lib/string.h>
 #include <lib/print.h>
 
+#include <boot/multiboot.h>
+
 extern void user_init(void);
 extern void enter_user_mode(uint32_t entry);
 
-void kmain(void)
-{
+void kernel_main(
+    uint32_t magic,
+    uint32_t mbi_addr
+) {
+    if (magic != MULTIBOOT_BOOTLOADER_MAGIC)
+        return;
+
+    const struct multiboot_info *mbi =
+        (const struct multiboot_info *)(uintptr_t)mbi_addr;
+
+    pmm_init(mbi);
+
     /* HEAP */
     heap_init(
         (void *)HEAP_START,
