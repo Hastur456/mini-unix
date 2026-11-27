@@ -29,15 +29,7 @@ size_t pmm_free_page_impl(
     size_t frames,
     struct page *page
 );
-
 size_t pmm_release_region_impl(
-    struct bitmap *bitmap,
-    struct page *pages,
-    size_t frames,
-    uintptr_t start,
-    size_t size
-);
-size_t pmm_mark_region_free_impl(
     struct bitmap *bitmap,
     struct page *pages,
     size_t frames,
@@ -48,15 +40,26 @@ size_t pmm_reserve_region_impl(
     struct bitmap *bitmap,
     struct page *pages,
     size_t frames,
-    uintptr_t start,
-    size_t size
+    uint64_t start,
+    uint64_t size
+);
+size_t pmm_mark_region_free_impl(
+    struct bitmap *bitmap,
+    struct page *pages,
+    size_t frames,
+    uint64_t start,
+    uint64_t size
 );
 
-void pmm_init(const struct multiboot_info *mbi);
+int pmm_init(
+    const struct multiboot_info *mbi,
+    uint64_t kernel_start_addr,
+    uint64_t kernel_end_addr
+);
 size_t pmm_free_pages(void);
 size_t pmm_total_pages(void);
 size_t pmm_alloc_page(void);
 size_t pmm_free_page(struct page *page);
-size_t pmm_release_region(uintptr_t start, size_t size);
+size_t pmm_release_region(uint64_t start, uint64_t size);
 
 #endif

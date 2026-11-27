@@ -39,13 +39,13 @@ struct multiboot_mmap_entry {
     uint32_t type;
 } __attribute__((packed));
 
-typedef void (*multiboot_mmap_callback)(
+typedef int (*multiboot_mmap_callback)(
     uint64_t addr,
     uint64_t len,
     uint32_t type
 );
 
-void multiboot_parse_mmap(
+int multiboot_parse_mmap(
     const struct multiboot_info *mbi,
     multiboot_mmap_callback callback
 );

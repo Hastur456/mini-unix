@@ -304,6 +304,7 @@ $(BUILD_DIR)/test_pmm: tests/test_pmm.c
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(TEST_CFLAGS) \
 		kernel/lib/bitmap.c \
+		kernel/boot/multiboot.c \
 		kernel/mm/pmm.c \
 		tests/test_pmm.c \
 		tests/assert.c \

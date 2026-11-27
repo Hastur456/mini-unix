@@ -1,9 +1,43 @@
 #include <mm/pmm.h>
 #include <boot/multiboot.h>
 
+#include <stdint.h>
+#include <stddef.h>
+
+#define PMM_ERROR ((size_t)-1)
+
 static uint8_t pmm_storage[(PMM_MAX_FRAMES + 7) / 8];
 static struct bitmap pmm_bitmap;
 static struct page pages[PMM_MAX_FRAMES];
+
+static int pmm_validate(
+    const struct bitmap *bitmap,
+    const struct page *pages,
+    size_t frames
+) {
+    if (bitmap == NULL || pages == NULL)
+        return -1;
+
+    if (bitmap->data == NULL)
+        return -1;
+
+    if (frames == 0 || frames > bitmap->bits)
+        return -1;
+
+    return 0;
+}
+
+static int pmm_managed_end(size_t frames, uint64_t *end) {
+    if (end == NULL)
+        return -1;
+
+    if (frames > UINT64_MAX / PAGE_SIZE)
+        return -1;
+
+    *end = (uint64_t)frames * PAGE_SIZE;
+
+    return 0;
+}
 
 void pmm_init_impl(
     struct bitmap *bitmap,
@@ -21,10 +55,16 @@ void pmm_init_impl(
 }
 
 size_t pmm_free_pages_impl(struct bitmap *bitmap) {
+    if (bitmap == NULL || bitmap->data == NULL)
+        return 0;
+
     return bitmap_count_clear(bitmap);
 }
 
 size_t pmm_total_pages_impl(struct bitmap *bitmap) {
+    if (bitmap == NULL)
+        return 0;
+
     return bitmap->bits;
 }
 
@@ -33,15 +73,16 @@ size_t pmm_alloc_page_impl(
     struct page *pages,
     size_t frames
 ) {
-    if (bitmap == NULL || pages == NULL) return (size_t)-1;
-
-    if (bitmap->data == NULL) return (size_t)-1;
+    if (pmm_validate(bitmap, pages, frames) != 0)
+        return PMM_ERROR;
 
     size_t pfn = bitmap_find_first_clear(bitmap);
 
-    if (pfn >= frames || pfn >= bitmap->bits) return (size_t)-1;
+    if (pfn >= frames || pfn >= bitmap->bits)
+        return PMM_ERROR;
 
-    if (pages[pfn].flags & (PAGE_RESERVED | PAGE_ALLOCATED)) return (size_t)-1;
+    if (!(pages[pfn].flags & PAGE_FREE))
+        return PMM_ERROR;
 
     bitmap_set(bitmap, pfn);
 
@@ -58,85 +99,96 @@ size_t pmm_free_page_impl(
     size_t frames,
     struct page *page
 ) {
+    if (pmm_validate(bitmap, pages, frames) != 0)
+        return PMM_ERROR;
+
     if (page == NULL)
-        return (size_t)-1;
+        return PMM_ERROR;
+
+    if (frames > SIZE_MAX / sizeof(struct page))
+        return PMM_ERROR;
 
     uintptr_t page_addr = (uintptr_t)page;
     uintptr_t pages_addr = (uintptr_t)pages;
 
     if (page_addr < pages_addr)
-        return (size_t)-1;
+        return PMM_ERROR;
 
-    size_t offset = page_addr - pages_addr;
+    uintptr_t offset = page_addr - pages_addr;
     size_t pages_size = frames * sizeof(struct page);
 
     if (offset >= pages_size)
-        return (size_t)-1;
+        return PMM_ERROR;
 
     if (offset % sizeof(struct page) != 0)
-        return (size_t)-1;
+        return PMM_ERROR;
 
-    size_t page_number = offset / sizeof(struct page);
+    size_t pfn = offset / sizeof(struct page);
 
-    /* Reserved pages cannot be released. */
-    if (pages[page_number].flags & PAGE_RESERVED)
-        return (size_t)-1;
+    if (pages[pfn].flags & PAGE_RESERVED)
+        return PMM_ERROR;
 
-    /* Page must currently be allocated. */
-    if (!(pages[page_number].flags & PAGE_ALLOCATED))
-        return (size_t)-1;
+    if (!(pages[pfn].flags & PAGE_ALLOCATED))
+        return PMM_ERROR;
 
-    bitmap_clear(bitmap, page_number);
+    if (pages[pfn].ref_count == 0)
+        return PMM_ERROR;
 
-    pages[page_number].flags &= ~PAGE_ALLOCATED;
-    pages[page_number].flags |= PAGE_FREE;
-    pages[page_number].ref_count = 0;
+    if (pages[pfn].ref_count > 1) {
+        pages[pfn].ref_count--;
+        return pfn;
+    }
 
-    return page_number;
+    bitmap_clear(bitmap, pfn);
+
+    pages[pfn].flags &= ~PAGE_ALLOCATED;
+    pages[pfn].flags |= PAGE_FREE;
+    pages[pfn].ref_count = 0;
+
+    return pfn;
 }
 
-size_t pmm_release_region_impl(
+size_t pmm_mark_region_free_impl(
     struct bitmap *bitmap,
     struct page *pages,
     size_t frames,
-    uintptr_t start,
-    size_t size
+    uint64_t start,
+    uint64_t size
 ) {
-    if (bitmap == NULL || pages == NULL || size == 0)
-        return (size_t)-1;
+    if (pmm_validate(bitmap, pages, frames) != 0)
+        return PMM_ERROR;
 
-    if (bitmap->data == NULL)
-        return (size_t)-1;
+    if (size == 0 || start > UINT64_MAX - size)
+        return PMM_ERROR;
 
-    if (start > UINTPTR_MAX - size)
-        return (size_t)-1;
+    uint64_t managed_end;
 
-    uintptr_t end = start + size;
+    if (pmm_managed_end(frames, &managed_end) != 0)
+        return PMM_ERROR;
 
-    /* Round start up to the next complete page. */
-    size_t first_pfn = start / PAGE_SIZE;
+    uint64_t end = start + size;
+
+    if (start >= managed_end)
+        return 0;
+
+    if (end > managed_end)
+        end = managed_end;
+
+    uint64_t first_pfn = start / PAGE_SIZE;
 
     if (start % PAGE_SIZE != 0)
         first_pfn++;
 
-    /* Round end down. End is exclusive. */
-    size_t last_pfn = end / PAGE_SIZE;
+    uint64_t last_pfn = end / PAGE_SIZE;
 
     if (first_pfn >= last_pfn)
-        return (size_t)-1;
-
-    if (first_pfn >= frames || first_pfn >= bitmap->bits)
-        return (size_t)-1;
-
-    if (last_pfn > frames)
-        last_pfn = frames;
-
-    if (last_pfn > bitmap->bits)
-        last_pfn = bitmap->bits;
+        return 0;
 
     size_t released = 0;
 
-    for (size_t pfn = first_pfn; pfn < last_pfn; pfn++) {
+    for (size_t pfn = (size_t)first_pfn;
+         pfn < (size_t)last_pfn;
+         pfn++) {
         if (!(pages[pfn].flags & PAGE_RESERVED))
             continue;
 
@@ -145,7 +197,7 @@ size_t pmm_release_region_impl(
 
         bitmap_clear(bitmap, pfn);
 
-        pages[pfn].flags &= ~(PAGE_RESERVED | PAGE_FREE);
+        pages[pfn].flags &= ~PAGE_RESERVED;
         pages[pfn].flags |= PAGE_FREE;
         pages[pfn].ref_count = 0;
 
@@ -159,55 +211,59 @@ size_t pmm_reserve_region_impl(
     struct bitmap *bitmap,
     struct page *pages,
     size_t frames,
-    uintptr_t start,
-    size_t size
+    uint64_t start,
+    uint64_t size
 ) {
-    if (bitmap == NULL || pages == NULL || size == 0)
-        return (size_t)-1;
+    if (pmm_validate(bitmap, pages, frames) != 0)
+        return PMM_ERROR;
 
-    if (bitmap->data == NULL)
-        return (size_t)-1;
+    if (size == 0 || start > UINT64_MAX - size)
+        return PMM_ERROR;
 
-    if (start > UINTPTR_MAX - size)
-        return (size_t)-1;
+    uint64_t managed_end;
 
-    uintptr_t end = start + size;
+    if (pmm_managed_end(frames, &managed_end) != 0)
+        return PMM_ERROR;
 
-    /* Round start down to the previous page boundary. */
-    size_t first_pfn = start / PAGE_SIZE;
+    uint64_t end = start + size;
 
-    /* Round end up to include the partially covered page. */
-    size_t last_pfn = end / PAGE_SIZE;
+    if (start >= managed_end)
+        return 0;
+
+    if (end > managed_end)
+        end = managed_end;
+
+    uint64_t first_pfn = start / PAGE_SIZE;
+    uint64_t last_pfn = end / PAGE_SIZE;
 
     if (end % PAGE_SIZE != 0)
         last_pfn++;
 
-    if (first_pfn >= last_pfn)
-        return 0;
-
-    if (first_pfn >= frames || first_pfn >= bitmap->bits)
-        return 0;
-
     if (last_pfn > frames)
         last_pfn = frames;
 
-    if (last_pfn > bitmap->bits)
-        last_pfn = bitmap->bits;
+    if (first_pfn >= last_pfn)
+        return 0;
+
+    for (size_t pfn = (size_t)first_pfn;
+         pfn < (size_t)last_pfn;
+         pfn++) {
+        if (pages[pfn].flags & PAGE_ALLOCATED)
+            return PMM_ERROR;
+    }
 
     size_t reserved = 0;
 
-    for (size_t pfn = first_pfn; pfn < last_pfn; pfn++) {
+    for (size_t pfn = (size_t)first_pfn;
+         pfn < (size_t)last_pfn;
+         pfn++) {
         if (pages[pfn].flags & PAGE_RESERVED)
-            continue;
-
-        if (pages[pfn].flags & PAGE_ALLOCATED)
             continue;
 
         bitmap_set(bitmap, pfn);
 
         pages[pfn].flags &= ~PAGE_FREE;
         pages[pfn].flags |= PAGE_RESERVED;
-
         pages[pfn].ref_count = 0;
 
         reserved++;
@@ -216,58 +272,20 @@ size_t pmm_reserve_region_impl(
     return reserved;
 }
 
-size_t pmm_mark_region_free_impl(
+size_t pmm_release_region_impl(
     struct bitmap *bitmap,
     struct page *pages,
     size_t frames,
     uint64_t start,
     uint64_t size
 ) {
-    if (bitmap == NULL || pages == NULL || size == 0)
-        return (size_t)-1;
-
-    if (bitmap->data == NULL)
-        return (size_t)-1;
-
-    if (start > UINT64_MAX - size)
-        return (size_t)-1;
-
-    uint64_t end = start + size;
-
-    /* Align to complete pages. */
-    uint64_t first_pfn =
-        (start + PAGE_SIZE - 1) / PAGE_SIZE;
-
-    uint64_t last_pfn = end / PAGE_SIZE;
-
-    if (first_pfn >= last_pfn)
-        return 0;
-
-    if (first_pfn >= frames || first_pfn >= bitmap->bits)
-        return 0;
-
-    if (last_pfn > frames)
-        last_pfn = frames;
-
-    if (last_pfn > bitmap->bits)
-        last_pfn = bitmap->bits;
-
-    size_t released = 0;
-
-    for (size_t pfn = first_pfn; pfn < last_pfn; pfn++) {
-        if (!(pages[pfn].flags & PAGE_RESERVED))
-            continue;
-
-        bitmap_clear(bitmap, pfn);
-
-        pages[pfn].flags &= ~PAGE_RESERVED;
-        pages[pfn].flags |= PAGE_FREE;
-        pages[pfn].ref_count = 0;
-
-        released++;
-    }
-
-    return released;
+    return pmm_mark_region_free_impl(
+        bitmap,
+        pages,
+        frames,
+        start,
+        size
+    );
 }
 
 size_t pmm_free_pages(void) {
@@ -295,7 +313,7 @@ size_t pmm_free_page(struct page *page) {
     );
 }
 
-size_t pmm_release_region(uintptr_t start, size_t size) {
+size_t pmm_release_region(uint64_t start, uint64_t size) {
     return pmm_release_region_impl(
         &pmm_bitmap,
         pages,
@@ -305,42 +323,49 @@ size_t pmm_release_region(uintptr_t start, size_t size) {
     );
 }
 
-static void pmm_mmap_free_callback(
+static int pmm_mmap_free_callback(
     uint64_t addr,
     uint64_t len,
     uint32_t type
 ) {
     if (type != MULTIBOOT_MEMORY_AVAILABLE)
-        return;
+        return 0;
 
-    pmm_mark_region_free_impl(
+    size_t result = pmm_mark_region_free_impl(
         &pmm_bitmap,
         pages,
         PMM_MAX_FRAMES,
         addr,
         len
     );
+
+    return result == PMM_ERROR ? -1 : 0;
 }
 
-static void pmm_mmap_reserve_callback(
+static int pmm_mmap_reserve_callback(
     uint64_t addr,
     uint64_t len,
     uint32_t type
 ) {
     if (type == MULTIBOOT_MEMORY_AVAILABLE)
-        return;
+        return 0;
 
-    pmm_reserve_region_impl(
+    size_t result = pmm_reserve_region_impl(
         &pmm_bitmap,
         pages,
         PMM_MAX_FRAMES,
-        (uintptr_t)addr,
-        (size_t)len
+        addr,
+        len
     );
+
+    return result == PMM_ERROR ? -1 : 0;
 }
 
-void pmm_init(const struct multiboot_info *mbi) {
-    /* 1. Initialize all physical frames as reserved. */
+int pmm_init(
+    const struct multiboot_info *mbi,
+    uint64_t kernel_start_addr,
+    uint64_t kernel_end_addr
+) {
     pmm_init_impl(
         &pmm_bitmap,
         pmm_storage,
@@ -348,19 +373,62 @@ void pmm_init(const struct multiboot_info *mbi) {
         PMM_MAX_FRAMES
     );
 
-    /* 2. Validate Multiboot information. */
     if (mbi == NULL)
-        return;
+        return -1;
 
     if (!(mbi->flags & MULTIBOOT_INFO_MEM_MAP))
-        return;
+        return -1;
 
-    /* 3. Classify available regions as free. */
-    multiboot_parse_mmap(mbi, pmm_mmap_free_callback);
+    if (multiboot_parse_mmap(
+        mbi,
+        pmm_mmap_free_callback
+    ) != 0)
+        return -1;
 
-    /* 4. Reserve non-available regions. */
-    multiboot_parse_mmap(mbi, pmm_mmap_reserve_callback);
+    if (multiboot_parse_mmap(
+        mbi,
+        pmm_mmap_reserve_callback
+    ) != 0)
+        return -1;
 
-    /* 5. Reserve kernel and boot structures. */
-    /* TODO: Implement reserve kernel and boot structures */
+    if (kernel_end_addr <= kernel_start_addr)
+        return -1;
+
+    size_t result = pmm_reserve_region_impl(
+        &pmm_bitmap,
+        pages,
+        PMM_MAX_FRAMES,
+        kernel_start_addr,
+        kernel_end_addr - kernel_start_addr
+    );
+
+    if (result == PMM_ERROR)
+        return -1;
+
+    result = pmm_reserve_region_impl(
+        &pmm_bitmap,
+        pages,
+        PMM_MAX_FRAMES,
+        (uintptr_t)mbi,
+        sizeof(*mbi)
+    );
+
+    if (result == PMM_ERROR)
+        return -1;
+
+    result = pmm_reserve_region_impl(
+        &pmm_bitmap,
+        pages,
+        PMM_MAX_FRAMES,
+        mbi->mmap_addr,
+        mbi->mmap_length
+    );
+
+    if (result == PMM_ERROR)
+        return -1;
+
+    if (pmm_free_pages() == 0)
+        return -1;
+
+    return 0;
 }
