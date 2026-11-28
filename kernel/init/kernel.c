@@ -16,11 +16,35 @@
 #include <lib/string.h>
 #include <lib/print.h>
 
+#include <boot/multiboot.h>
+
 extern void user_init(void);
 extern void enter_user_mode(uint32_t entry);
 
-void kmain(void)
-{
+extern char kernel_start;
+extern char kernel_end;
+
+void kernel_main(
+    uint32_t magic,
+    uint32_t mbi_addr
+) {
+    if (magic != MULTIBOOT_BOOTLOADER_MAGIC)
+        return;
+
+    const struct multiboot_info *mbi =
+        (const struct multiboot_info *)(uintptr_t)mbi_addr;
+
+    int status = pmm_init(
+        mbi,
+        (uint64_t)(uintptr_t)&kernel_start,
+        (uint64_t)(uintptr_t)&kernel_end
+    );
+
+    if (status < 0) {
+        kprintf("pmm_init failed: %d\n", status);
+        return;
+    }
+
     /* HEAP */
     heap_init(
         (void *)HEAP_START,
