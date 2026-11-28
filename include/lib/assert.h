@@ -28,6 +28,15 @@ int get_g_assert_failures(void);
             assert_failure(#expr, __FILE__, __LINE__, __func__); \
         }                                                 \
     } while (0)
+
+#define ASSERT_RETURN(expr, value) \
+    do {                           \
+        if (!(expr)) {             \
+            ASSERT(expr);          \
+            return value;          \
+        }                          \
+    } while (0)
+    
 #else
 
 #define ASSERT(expr) ((void)0)

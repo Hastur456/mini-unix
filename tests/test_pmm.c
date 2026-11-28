@@ -1,6 +1,6 @@
 #include <mm/pmm.h>
 
-#include <assert.h>
+#include <lib/assert.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -40,30 +40,30 @@ static void test_assert_consistent(void) {
     for (size_t i = 0; i < TEST_FRAMES; i++) {
         uint32_t flags = test_pages[i].flags;
 
-        assert(
+        ASSERT(
             !((flags & PAGE_RESERVED) && (flags & PAGE_FREE))
         );
 
-        assert(
+        ASSERT(
             !((flags & PAGE_ALLOCATED) && (flags & PAGE_FREE))
         );
 
-        assert(
+        ASSERT(
             !((flags & PAGE_RESERVED) && (flags & PAGE_ALLOCATED))
         );
 
         if (flags & PAGE_FREE) {
-            assert(!bitmap_test(&test_bitmap, i));
-            assert(test_pages[i].ref_count == 0);
+            ASSERT(!bitmap_test(&test_bitmap, i));
+            ASSERT(test_pages[i].ref_count == 0);
         } else {
-            assert(bitmap_test(&test_bitmap, i));
+            ASSERT(bitmap_test(&test_bitmap, i));
         }
 
         if (flags & PAGE_RESERVED)
-            assert(test_pages[i].ref_count == 0);
+            ASSERT(test_pages[i].ref_count == 0);
 
         if (flags & PAGE_ALLOCATED)
-            assert(test_pages[i].ref_count > 0);
+            ASSERT(test_pages[i].ref_count > 0);
     }
 }
 
@@ -72,13 +72,13 @@ static void test_assert_consistent(void) {
 static void test_pmm_init(void) {
     test_reset();
 
-    assert(test_bitmap.bits == TEST_FRAMES);
-    assert(bitmap_count_clear(&test_bitmap) == 0);
+    ASSERT(test_bitmap.bits == TEST_FRAMES);
+    ASSERT(bitmap_count_clear(&test_bitmap) == 0);
 
     for (size_t i = 0; i < TEST_FRAMES; i++) {
-        assert(test_pages[i].flags == PAGE_RESERVED);
-        assert(test_pages[i].ref_count == 0);
-        assert(bitmap_test(&test_bitmap, i));
+        ASSERT(test_pages[i].flags == PAGE_RESERVED);
+        ASSERT(test_pages[i].ref_count == 0);
+        ASSERT(bitmap_test(&test_bitmap, i));
     }
 
     test_assert_consistent();
@@ -89,19 +89,19 @@ static void test_pmm_init(void) {
 static void test_pmm_free_pages(void) {
     test_reset();
 
-    assert(pmm_free_pages_impl(&test_bitmap) == 0);
+    ASSERT(pmm_free_pages_impl(&test_bitmap) == 0);
 
     test_make_free(2);
     test_make_free(5);
     test_make_free(9);
 
-    assert(pmm_free_pages_impl(&test_bitmap) == 3);
+    ASSERT(pmm_free_pages_impl(&test_bitmap) == 3);
 }
 
 static void test_pmm_total_pages(void) {
     test_reset();
 
-    assert(pmm_total_pages_impl(&test_bitmap) == TEST_FRAMES);
+    ASSERT(pmm_total_pages_impl(&test_bitmap) == TEST_FRAMES);
 }
 
 /* Page allocation */
@@ -109,7 +109,7 @@ static void test_pmm_total_pages(void) {
 static void test_pmm_alloc_page(void) {
     test_reset();
 
-    assert(
+    ASSERT(
         pmm_alloc_page_impl(
             &test_bitmap,
             test_pages,
@@ -127,10 +127,10 @@ static void test_pmm_alloc_page(void) {
         TEST_FRAMES
     );
 
-    assert(pfn == 3);
-    assert(bitmap_test(&test_bitmap, 3));
-    assert(test_pages[3].flags == PAGE_ALLOCATED);
-    assert(test_pages[3].ref_count == 1);
+    ASSERT(pfn == 3);
+    ASSERT(bitmap_test(&test_bitmap, 3));
+    ASSERT(test_pages[3].flags == PAGE_ALLOCATED);
+    ASSERT(test_pages[3].ref_count == 1);
 
     pfn = pmm_alloc_page_impl(
         &test_bitmap,
@@ -138,8 +138,8 @@ static void test_pmm_alloc_page(void) {
         TEST_FRAMES
     );
 
-    assert(pfn == 7);
-    assert(test_pages[7].flags == PAGE_ALLOCATED);
+    ASSERT(pfn == 7);
+    ASSERT(test_pages[7].flags == PAGE_ALLOCATED);
 
     pfn = pmm_alloc_page_impl(
         &test_bitmap,
@@ -147,12 +147,12 @@ static void test_pmm_alloc_page(void) {
         TEST_FRAMES
     );
 
-    assert(pfn == 11);
-    assert(test_pages[11].flags == PAGE_ALLOCATED);
+    ASSERT(pfn == 11);
+    ASSERT(test_pages[11].flags == PAGE_ALLOCATED);
 
-    assert(pmm_free_pages_impl(&test_bitmap) == 0);
+    ASSERT(pmm_free_pages_impl(&test_bitmap) == 0);
 
-    assert(
+    ASSERT(
         pmm_alloc_page_impl(
             &test_bitmap,
             test_pages,
@@ -166,7 +166,7 @@ static void test_pmm_alloc_page(void) {
 static void test_pmm_alloc_invalid_arguments(void) {
     test_reset();
 
-    assert(
+    ASSERT(
         pmm_alloc_page_impl(
             NULL,
             test_pages,
@@ -174,7 +174,7 @@ static void test_pmm_alloc_invalid_arguments(void) {
         ) == PMM_ERROR
     );
 
-    assert(
+    ASSERT(
         pmm_alloc_page_impl(
             &test_bitmap,
             NULL,
@@ -182,7 +182,7 @@ static void test_pmm_alloc_invalid_arguments(void) {
         ) == PMM_ERROR
     );
 
-    assert(
+    ASSERT(
         pmm_alloc_page_impl(
             &test_bitmap,
             test_pages,
@@ -190,7 +190,7 @@ static void test_pmm_alloc_invalid_arguments(void) {
         ) == PMM_ERROR
     );
 
-    assert(
+    ASSERT(
         pmm_alloc_page_impl(
             &test_bitmap,
             test_pages,
@@ -205,7 +205,7 @@ static void test_pmm_alloc_inconsistent_state(void) {
     bitmap_clear(&test_bitmap, 4);
 
     /* Bitmap says FREE, but page flags say RESERVED. */
-    assert(
+    ASSERT(
         pmm_alloc_page_impl(
             &test_bitmap,
             test_pages,
@@ -213,8 +213,8 @@ static void test_pmm_alloc_inconsistent_state(void) {
         ) == PMM_ERROR
     );
 
-    assert(!bitmap_test(&test_bitmap, 4));
-    assert(test_pages[4].flags == PAGE_RESERVED);
+    ASSERT(!bitmap_test(&test_bitmap, 4));
+    ASSERT(test_pages[4].flags == PAGE_RESERVED);
 }
 
 /* Page deallocation */
@@ -231,12 +231,12 @@ static void test_pmm_free_page(void) {
         &test_pages[5]
     );
 
-    assert(pfn == 5);
-    assert(test_pages[5].flags == PAGE_FREE);
-    assert(test_pages[5].ref_count == 0);
-    assert(!bitmap_test(&test_bitmap, 5));
+    ASSERT(pfn == 5);
+    ASSERT(test_pages[5].flags == PAGE_FREE);
+    ASSERT(test_pages[5].ref_count == 0);
+    ASSERT(!bitmap_test(&test_bitmap, 5));
 
-    assert(pmm_free_pages_impl(&test_bitmap) == 1);
+    ASSERT(pmm_free_pages_impl(&test_bitmap) == 1);
 
     test_assert_consistent();
 }
@@ -253,10 +253,10 @@ static void test_pmm_free_page_ref_count(void) {
         &test_pages[5]
     );
 
-    assert(pfn == 5);
-    assert(test_pages[5].flags == PAGE_ALLOCATED);
-    assert(test_pages[5].ref_count == 2);
-    assert(bitmap_test(&test_bitmap, 5));
+    ASSERT(pfn == 5);
+    ASSERT(test_pages[5].flags == PAGE_ALLOCATED);
+    ASSERT(test_pages[5].ref_count == 2);
+    ASSERT(bitmap_test(&test_bitmap, 5));
 
     pfn = pmm_free_page_impl(
         &test_bitmap,
@@ -265,9 +265,9 @@ static void test_pmm_free_page_ref_count(void) {
         &test_pages[5]
     );
 
-    assert(pfn == 5);
-    assert(test_pages[5].ref_count == 1);
-    assert(bitmap_test(&test_bitmap, 5));
+    ASSERT(pfn == 5);
+    ASSERT(test_pages[5].ref_count == 1);
+    ASSERT(bitmap_test(&test_bitmap, 5));
 
     pfn = pmm_free_page_impl(
         &test_bitmap,
@@ -276,10 +276,10 @@ static void test_pmm_free_page_ref_count(void) {
         &test_pages[5]
     );
 
-    assert(pfn == 5);
-    assert(test_pages[5].flags == PAGE_FREE);
-    assert(test_pages[5].ref_count == 0);
-    assert(!bitmap_test(&test_bitmap, 5));
+    ASSERT(pfn == 5);
+    ASSERT(test_pages[5].flags == PAGE_FREE);
+    ASSERT(test_pages[5].ref_count == 0);
+    ASSERT(!bitmap_test(&test_bitmap, 5));
 
     test_assert_consistent();
 }
@@ -287,7 +287,7 @@ static void test_pmm_free_page_ref_count(void) {
 static void test_pmm_free_reserved_page(void) {
     test_reset();
 
-    assert(
+    ASSERT(
         pmm_free_page_impl(
             &test_bitmap,
             test_pages,
@@ -296,14 +296,14 @@ static void test_pmm_free_reserved_page(void) {
         ) == PMM_ERROR
     );
 
-    assert(test_pages[3].flags == PAGE_RESERVED);
-    assert(bitmap_test(&test_bitmap, 3));
+    ASSERT(test_pages[3].flags == PAGE_RESERVED);
+    ASSERT(bitmap_test(&test_bitmap, 3));
 }
 
 static void test_pmm_free_null_page(void) {
     test_reset();
 
-    assert(
+    ASSERT(
         pmm_free_page_impl(
             &test_bitmap,
             test_pages,
@@ -319,7 +319,7 @@ static void test_pmm_free_invalid_pointer(void) {
     struct page *invalid_page =
         (struct page *)((uintptr_t)&test_pages[5] + 1);
 
-    assert(
+    ASSERT(
         pmm_free_page_impl(
             &test_bitmap,
             test_pages,
@@ -328,13 +328,13 @@ static void test_pmm_free_invalid_pointer(void) {
         ) == PMM_ERROR
     );
 
-    assert(bitmap_count_clear(&test_bitmap) == 0);
+    ASSERT(bitmap_count_clear(&test_bitmap) == 0);
 }
 
 static void test_pmm_free_out_of_range_pointer(void) {
     test_reset();
 
-    assert(
+    ASSERT(
         pmm_free_page_impl(
             &test_bitmap,
             test_pages,
@@ -349,7 +349,7 @@ static void test_pmm_free_unallocated_page(void) {
 
     test_pages[4].flags = PAGE_FREE;
 
-    assert(
+    ASSERT(
         pmm_free_page_impl(
             &test_bitmap,
             test_pages,
@@ -364,7 +364,7 @@ static void test_pmm_free_zero_ref_count(void) {
 
     test_make_allocated(4, 0);
 
-    assert(
+    ASSERT(
         pmm_free_page_impl(
             &test_bitmap,
             test_pages,
@@ -373,8 +373,8 @@ static void test_pmm_free_zero_ref_count(void) {
         ) == PMM_ERROR
     );
 
-    assert(test_pages[4].flags == PAGE_ALLOCATED);
-    assert(bitmap_test(&test_bitmap, 4));
+    ASSERT(test_pages[4].flags == PAGE_ALLOCATED);
+    ASSERT(bitmap_test(&test_bitmap, 4));
 }
 
 /* Release region */
@@ -390,17 +390,17 @@ static void test_pmm_release_region(void) {
         3 * PAGE_SIZE
     );
 
-    assert(released == 3);
-    assert(pmm_free_pages_impl(&test_bitmap) == 3);
+    ASSERT(released == 3);
+    ASSERT(pmm_free_pages_impl(&test_bitmap) == 3);
 
     for (size_t i = 2; i <= 4; i++) {
-        assert(test_pages[i].flags == PAGE_FREE);
-        assert(test_pages[i].ref_count == 0);
-        assert(!bitmap_test(&test_bitmap, i));
+        ASSERT(test_pages[i].flags == PAGE_FREE);
+        ASSERT(test_pages[i].ref_count == 0);
+        ASSERT(!bitmap_test(&test_bitmap, i));
     }
 
-    assert(test_pages[1].flags == PAGE_RESERVED);
-    assert(test_pages[5].flags == PAGE_RESERVED);
+    ASSERT(test_pages[1].flags == PAGE_RESERVED);
+    ASSERT(test_pages[5].flags == PAGE_RESERVED);
 
     test_assert_consistent();
 }
@@ -419,13 +419,13 @@ static void test_pmm_release_region_unaligned(void) {
         size
     );
 
-    assert(released == 3);
+    ASSERT(released == 3);
 
     for (size_t i = 3; i < 6; i++)
-        assert(test_pages[i].flags == PAGE_FREE);
+        ASSERT(test_pages[i].flags == PAGE_FREE);
 
-    assert(test_pages[2].flags == PAGE_RESERVED);
-    assert(test_pages[6].flags == PAGE_RESERVED);
+    ASSERT(test_pages[2].flags == PAGE_RESERVED);
+    ASSERT(test_pages[6].flags == PAGE_RESERVED);
 
     test_assert_consistent();
 }
@@ -441,7 +441,7 @@ static void test_pmm_release_region_repeat(void) {
         2 * PAGE_SIZE
     );
 
-    assert(released == 2);
+    ASSERT(released == 2);
 
     released = pmm_release_region_impl(
         &test_bitmap,
@@ -451,8 +451,8 @@ static void test_pmm_release_region_repeat(void) {
         2 * PAGE_SIZE
     );
 
-    assert(released == 0);
-    assert(pmm_free_pages_impl(&test_bitmap) == 2);
+    ASSERT(released == 0);
+    ASSERT(pmm_free_pages_impl(&test_bitmap) == 2);
 }
 
 static void test_pmm_release_region_skips_allocated(void) {
@@ -468,13 +468,13 @@ static void test_pmm_release_region_skips_allocated(void) {
         3 * PAGE_SIZE
     );
 
-    assert(released == 2);
+    ASSERT(released == 2);
 
-    assert(test_pages[3].flags == PAGE_FREE);
-    assert(test_pages[4].flags == PAGE_ALLOCATED);
-    assert(test_pages[4].ref_count == 1);
-    assert(bitmap_test(&test_bitmap, 4));
-    assert(test_pages[5].flags == PAGE_FREE);
+    ASSERT(test_pages[3].flags == PAGE_FREE);
+    ASSERT(test_pages[4].flags == PAGE_ALLOCATED);
+    ASSERT(test_pages[4].ref_count == 1);
+    ASSERT(bitmap_test(&test_bitmap, 4));
+    ASSERT(test_pages[5].flags == PAGE_FREE);
 
     test_assert_consistent();
 }
@@ -490,14 +490,14 @@ static void test_pmm_release_region_outside_managed_memory(void) {
         PAGE_SIZE
     );
 
-    assert(released == 0);
-    assert(pmm_free_pages_impl(&test_bitmap) == 0);
+    ASSERT(released == 0);
+    ASSERT(pmm_free_pages_impl(&test_bitmap) == 0);
 }
 
 static void test_pmm_release_region_invalid(void) {
     test_reset();
 
-    assert(
+    ASSERT(
         pmm_release_region_impl(
             NULL,
             test_pages,
@@ -507,7 +507,7 @@ static void test_pmm_release_region_invalid(void) {
         ) == PMM_ERROR
     );
 
-    assert(
+    ASSERT(
         pmm_release_region_impl(
             &test_bitmap,
             NULL,
@@ -517,7 +517,7 @@ static void test_pmm_release_region_invalid(void) {
         ) == PMM_ERROR
     );
 
-    assert(
+    ASSERT(
         pmm_release_region_impl(
             &test_bitmap,
             test_pages,
@@ -527,7 +527,7 @@ static void test_pmm_release_region_invalid(void) {
         ) == PMM_ERROR
     );
 
-    assert(
+    ASSERT(
         pmm_release_region_impl(
             &test_bitmap,
             test_pages,
@@ -555,15 +555,15 @@ static void test_pmm_reserve_region(void) {
         3 * PAGE_SIZE
     );
 
-    assert(reserved == 3);
+    ASSERT(reserved == 3);
 
     for (size_t i = 2; i <= 4; i++) {
-        assert(test_pages[i].flags == PAGE_RESERVED);
-        assert(test_pages[i].ref_count == 0);
-        assert(bitmap_test(&test_bitmap, i));
+        ASSERT(test_pages[i].flags == PAGE_RESERVED);
+        ASSERT(test_pages[i].ref_count == 0);
+        ASSERT(bitmap_test(&test_bitmap, i));
     }
 
-    assert(pmm_free_pages_impl(&test_bitmap) == 0);
+    ASSERT(pmm_free_pages_impl(&test_bitmap) == 0);
 
     test_assert_consistent();
 }
@@ -587,12 +587,12 @@ static void test_pmm_reserve_region_unaligned(void) {
         size
     );
 
-    assert(reserved == 3);
+    ASSERT(reserved == 3);
 
-    assert(test_pages[2].flags == PAGE_RESERVED);
-    assert(test_pages[3].flags == PAGE_RESERVED);
-    assert(test_pages[4].flags == PAGE_RESERVED);
-    assert(test_pages[5].flags == PAGE_FREE);
+    ASSERT(test_pages[2].flags == PAGE_RESERVED);
+    ASSERT(test_pages[3].flags == PAGE_RESERVED);
+    ASSERT(test_pages[4].flags == PAGE_RESERVED);
+    ASSERT(test_pages[5].flags == PAGE_FREE);
 
     test_assert_consistent();
 }
@@ -611,7 +611,7 @@ static void test_pmm_reserve_region_repeat(void) {
         2 * PAGE_SIZE
     );
 
-    assert(reserved == 2);
+    ASSERT(reserved == 2);
 
     reserved = pmm_reserve_region_impl(
         &test_bitmap,
@@ -621,8 +621,8 @@ static void test_pmm_reserve_region_repeat(void) {
         2 * PAGE_SIZE
     );
 
-    assert(reserved == 0);
-    assert(pmm_free_pages_impl(&test_bitmap) == 0);
+    ASSERT(reserved == 0);
+    ASSERT(pmm_free_pages_impl(&test_bitmap) == 0);
 }
 
 static void test_pmm_reserve_region_atomicity(void) {
@@ -641,17 +641,17 @@ static void test_pmm_reserve_region_atomicity(void) {
         4 * PAGE_SIZE
     );
 
-    assert(reserved == PMM_ERROR);
+    ASSERT(reserved == PMM_ERROR);
 
-    assert(test_pages[2].flags == PAGE_FREE);
-    assert(test_pages[3].flags == PAGE_FREE);
-    assert(test_pages[4].flags == PAGE_ALLOCATED);
-    assert(test_pages[5].flags == PAGE_FREE);
+    ASSERT(test_pages[2].flags == PAGE_FREE);
+    ASSERT(test_pages[3].flags == PAGE_FREE);
+    ASSERT(test_pages[4].flags == PAGE_ALLOCATED);
+    ASSERT(test_pages[5].flags == PAGE_FREE);
 
-    assert(!bitmap_test(&test_bitmap, 2));
-    assert(!bitmap_test(&test_bitmap, 3));
-    assert(bitmap_test(&test_bitmap, 4));
-    assert(!bitmap_test(&test_bitmap, 5));
+    ASSERT(!bitmap_test(&test_bitmap, 2));
+    ASSERT(!bitmap_test(&test_bitmap, 3));
+    ASSERT(bitmap_test(&test_bitmap, 4));
+    ASSERT(!bitmap_test(&test_bitmap, 5));
 
     test_assert_consistent();
 }
@@ -667,14 +667,14 @@ static void test_pmm_reserve_region_outside_managed_memory(void) {
         PAGE_SIZE
     );
 
-    assert(reserved == 0);
-    assert(pmm_free_pages_impl(&test_bitmap) == 0);
+    ASSERT(reserved == 0);
+    ASSERT(pmm_free_pages_impl(&test_bitmap) == 0);
 }
 
 static void test_pmm_reserve_region_invalid(void) {
     test_reset();
 
-    assert(
+    ASSERT(
         pmm_reserve_region_impl(
             NULL,
             test_pages,
@@ -684,7 +684,7 @@ static void test_pmm_reserve_region_invalid(void) {
         ) == PMM_ERROR
     );
 
-    assert(
+    ASSERT(
         pmm_reserve_region_impl(
             &test_bitmap,
             NULL,
@@ -694,7 +694,7 @@ static void test_pmm_reserve_region_invalid(void) {
         ) == PMM_ERROR
     );
 
-    assert(
+    ASSERT(
         pmm_reserve_region_impl(
             &test_bitmap,
             test_pages,
@@ -704,7 +704,7 @@ static void test_pmm_reserve_region_invalid(void) {
         ) == PMM_ERROR
     );
 
-    assert(
+    ASSERT(
         pmm_reserve_region_impl(
             &test_bitmap,
             test_pages,
@@ -728,11 +728,11 @@ static void test_pmm_mark_region_free(void) {
         3 * PAGE_SIZE
     );
 
-    assert(released == 3);
+    ASSERT(released == 3);
 
     for (size_t i = 2; i <= 4; i++) {
-        assert(test_pages[i].flags == PAGE_FREE);
-        assert(!bitmap_test(&test_bitmap, i));
+        ASSERT(test_pages[i].flags == PAGE_FREE);
+        ASSERT(!bitmap_test(&test_bitmap, i));
     }
 
     test_assert_consistent();
@@ -752,13 +752,13 @@ static void test_pmm_mark_region_free_unaligned(void) {
         size
     );
 
-    assert(released == 3);
+    ASSERT(released == 3);
 
-    assert(test_pages[2].flags == PAGE_RESERVED);
-    assert(test_pages[3].flags == PAGE_FREE);
-    assert(test_pages[4].flags == PAGE_FREE);
-    assert(test_pages[5].flags == PAGE_FREE);
-    assert(test_pages[6].flags == PAGE_RESERVED);
+    ASSERT(test_pages[2].flags == PAGE_RESERVED);
+    ASSERT(test_pages[3].flags == PAGE_FREE);
+    ASSERT(test_pages[4].flags == PAGE_FREE);
+    ASSERT(test_pages[5].flags == PAGE_FREE);
+    ASSERT(test_pages[6].flags == PAGE_RESERVED);
 
     test_assert_consistent();
 }
@@ -774,7 +774,7 @@ static void test_pmm_mark_region_free_repeat(void) {
         2 * PAGE_SIZE
     );
 
-    assert(released == 2);
+    ASSERT(released == 2);
 
     released = pmm_mark_region_free_impl(
         &test_bitmap,
@@ -784,14 +784,14 @@ static void test_pmm_mark_region_free_repeat(void) {
         2 * PAGE_SIZE
     );
 
-    assert(released == 0);
-    assert(pmm_free_pages_impl(&test_bitmap) == 2);
+    ASSERT(released == 0);
+    ASSERT(pmm_free_pages_impl(&test_bitmap) == 2);
 }
 
 static void test_pmm_mark_region_free_invalid(void) {
     test_reset();
 
-    assert(
+    ASSERT(
         pmm_mark_region_free_impl(
             NULL,
             test_pages,
@@ -801,7 +801,7 @@ static void test_pmm_mark_region_free_invalid(void) {
         ) == PMM_ERROR
     );
 
-    assert(
+    ASSERT(
         pmm_mark_region_free_impl(
             &test_bitmap,
             NULL,
@@ -811,7 +811,7 @@ static void test_pmm_mark_region_free_invalid(void) {
         ) == PMM_ERROR
     );
 
-    assert(
+    ASSERT(
         pmm_mark_region_free_impl(
             &test_bitmap,
             test_pages,
@@ -821,7 +821,7 @@ static void test_pmm_mark_region_free_invalid(void) {
         ) == PMM_ERROR
     );
 
-    assert(
+    ASSERT(
         pmm_mark_region_free_impl(
             &test_bitmap,
             test_pages,
@@ -835,6 +835,10 @@ static void test_pmm_mark_region_free_invalid(void) {
 /* Test runner */
 
 int main(void) {
+    int failures_before = get_g_assert_failures();
+
+    printf("\n=== PMM UNIT Tests ===\n");
+
     test_pmm_init();
 
     test_pmm_free_pages();
@@ -872,7 +876,13 @@ int main(void) {
     test_pmm_mark_region_free_repeat();
     test_pmm_mark_region_free_invalid();
 
-    puts("test_pmm: all tests passed");
+    int failures_after = get_g_assert_failures();
 
-    return 0;
+    if (failures_after == failures_before) {
+        printf("\n=== PMM UNIT TESTS PASSED ===\n");
+    } else {
+        printf("\n=== PMM UNIT TESTS FAILED ===\n");
+    }
+
+    return get_g_assert_failures() == 0 ? 0 : 1;
 }
