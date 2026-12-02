@@ -127,8 +127,9 @@ int vfs_lookup(const char *path, vnode_t **result) {
             return -ENOTDIR;
         }
 
-        if (current->ops->lookup(current, name, &child) < 0) {
-            return -ENOENT;
+        int err = current->ops->lookup(current, name, &child);
+        if (err < 0) {
+            return err;
         }
 
         current = child;

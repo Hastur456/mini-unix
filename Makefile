@@ -106,10 +106,11 @@ USER_CFLAGS := \
 	-Iuser
 
 TEST_CFLAGS := \
-	-std=c99 \
-	-Wall \
-	-Wextra \
-	-Iinclude
+    -std=c99 \
+    -Wall \
+    -Wextra \
+    -Iinclude \
+    -include kernel/errno.h
 
 ASFLAGS := -f elf32
 
@@ -130,6 +131,7 @@ USER_LDFLAGS := \
 TEST_BINS := \
 	$(BUILD_DIR)/test_vfs \
 	$(BUILD_DIR)/test_tmpfs \
+	$(BUILD_DIR)/test_vfs_tmpfs_integration \
 	$(BUILD_DIR)/test_syscalls \
 	$(BUILD_DIR)/test_list \
 	$(BUILD_DIR)/test_bitmap \
@@ -263,6 +265,21 @@ $(BUILD_DIR)/test_tmpfs: \
 		tests/assert.c \
 		-o $@
 
+$(BUILD_DIR)/test_vfs_tmpfs_integration: \
+    tests/test_vfs_tmpfs_integration.c \
+    kernel/fs/vfs.c \
+    kernel/fs/tmpfs/tmpfs.c \
+    tests/assert.c \
+    kernel/arch/x86/io.c
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(TEST_CFLAGS) \
+		tests/test_vfs_tmpfs_integration.c \
+		kernel/fs/vfs.c \
+		kernel/fs/tmpfs/tmpfs.c \
+		tests/assert.c \
+		kernel/arch/x86/io.c \
+		-o $@
+
 $(BUILD_DIR)/test_list: \
 	tests/test_list.c \
 	kernel/lib/list.c \
@@ -321,6 +338,9 @@ test: $(TEST_BINS)
 
 test_tmpfs: $(BUILD_DIR)/test_tmpfs
 	./$(BUILD_DIR)/test_tmpfs
+
+test_vfs_tmpfs_integration: $(BUILD_DIR)/test_vfs_tmpfs_integration
+	./$(BUILD_DIR)/test_vfs_tmpfs_integration
 
 test_syscalls: $(BUILD_DIR)/test_syscalls
 	./$(BUILD_DIR)/test_syscalls
