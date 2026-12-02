@@ -658,5 +658,5 @@ int main(void)
         printf("\n=== LIST UNIT TESTS FAILED ===\n");
     }
 
-    return get_g_assert_failures() == 0 ? 0 : 1;
+    return failures_after == failures_before ? 0 : 1;
 }
