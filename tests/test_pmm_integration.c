@@ -1,4 +1,3 @@
-
 #include <mm/pmm.h>
 #include <lib/assert.h>
 
@@ -248,5 +247,5 @@ int main(void)
         printf("\n=== PMM INTEGRATION TESTS FAILED ===\n");
     }
 
-    return get_g_assert_failures() == 0 ? 0 : 1;
+    return failures_after == failures_before ? 0 : 1;
 }
