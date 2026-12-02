@@ -614,6 +614,8 @@ static void test_list_for_each_entry_safe(void)
 
 int main(void)
 {
+    int failures_before = get_g_assert_failures();
+
     test_init();
 
     test_list_add();
@@ -648,14 +650,13 @@ int main(void)
     test_list_for_each_entry();
     test_list_for_each_entry_safe();
 
-    int num_failures = get_g_assert_failures();
+    int failures_after = get_g_assert_failures();
 
-    if (num_failures) {
-        printf("test_list: number of failures: %i\n", num_failures);
-    }
-    else {
-        printf("test_list: ok.\n");
+    if (failures_after == failures_before) {
+        printf("\n=== LIST UNIT TESTS PASSED ===\n");
+    } else {
+        printf("\n=== LIST UNIT TESTS FAILED ===\n");
     }
 
-    return 0;
+    return get_g_assert_failures() == 0 ? 0 : 1;
 }

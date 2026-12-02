@@ -549,6 +549,8 @@ static void test_bitmap_invalid(void)
 
 int main(void)
 {
+    int failures_before = get_g_assert_failures();
+
     test_bitmap_size();
     test_bitmap_init();
     test_bitmap_zero();
@@ -576,14 +578,13 @@ int main(void)
     test_bitmap_find_not_found();
     test_bitmap_invalid();
 
-    int num_failures = get_g_assert_failures();
+    int failures_after = get_g_assert_failures();
 
-    if (num_failures) {
-        printf("test_bitmap: number of failures: %i\n", num_failures);
-    }
-    else {
-        printf("test_bitmap: ok.\n");
+    if (failures_after == failures_before) {
+        printf("\n=== BITMAP UNIT TESTS PASSED ===\n");
+    } else {
+        printf("\n=== BITMAP UNIT TESTS FAILED ===\n");
     }
 
-    return 0;
+    return get_g_assert_failures() == 0 ? 0 : 1;
 }
