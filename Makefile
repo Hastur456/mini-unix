@@ -140,7 +140,7 @@ TEST_BINS := \
 # Phony targets
 # ----------------------------------------------------------------------
 
-.PHONY: all user run test clean dirs
+.PHONY: all user run test clean dirs test_tmpfs test_syscalls
 
 all: $(KERNEL_BIN)
 
@@ -242,33 +242,23 @@ runlog: all
 $(BUILD_DIR)/test_vfs: \
 	tests/test_vfs.c \
 	kernel/fs/vfs.c \
-	kernel/fs/file.c \
-	kernel/proc/process.c \
 	tests/assert.c \
 	kernel/arch/x86/io.c
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(TEST_CFLAGS) \
 		tests/test_vfs.c \
 		kernel/fs/vfs.c \
-		kernel/fs/file.c \
-		kernel/proc/process.c \
 		tests/assert.c \
 		kernel/arch/x86/io.c \
 		-o $@
 
 $(BUILD_DIR)/test_tmpfs: \
 	tests/test_tmpfs.c \
-	kernel/fs/vfs.c \
-	kernel/fs/file.c \
-	kernel/proc/process.c \
 	kernel/fs/tmpfs/tmpfs.c \
 	tests/assert.c
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(TEST_CFLAGS) \
 		tests/test_tmpfs.c \
-		kernel/fs/vfs.c \
-		kernel/fs/file.c \
-		kernel/proc/process.c \
 		kernel/fs/tmpfs/tmpfs.c \
 		tests/assert.c \
 		-o $@
@@ -295,10 +285,15 @@ $(BUILD_DIR)/test_bitmap: \
 		tests/assert.c \
 		-o $@
 
-$(BUILD_DIR)/test_syscalls: tests/test_syscalls.c
+$(BUILD_DIR)/test_syscalls: \
+	tests/test_syscalls.c \
+	kernel/proc/syscalls.c \
+	tests/assert.c
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(TEST_CFLAGS) \
 		tests/test_syscalls.c \
+		kernel/proc/syscalls.c \
+		tests/assert.c \
 		-o $@
 
 $(BUILD_DIR)/test_pmm: tests/test_pmm.c
@@ -323,6 +318,12 @@ $(BUILD_DIR)/test_pmm_integration: tests/test_pmm_integration.c
 
 test: $(TEST_BINS)
 	@for test in $(TEST_BINS); do $$test; done
+
+test_tmpfs: $(BUILD_DIR)/test_tmpfs
+	./$(BUILD_DIR)/test_tmpfs
+
+test_syscalls: $(BUILD_DIR)/test_syscalls
+	./$(BUILD_DIR)/test_syscalls
 
 # ----------------------------------------------------------------------
 # Clean
