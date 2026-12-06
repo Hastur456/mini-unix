@@ -3,7 +3,9 @@
 
 #include <lib/bitmap.h>
 
+/* RAM SIZE 134217728 */
 #define RAM_SIZE        (128 * 1024 * 1024)
+/* RESERVED MEMORY SIZE 1048576*/
 #define RESERVED_MEMORY (1 * 1024 * 1024)
 
 #define PMM_MAX_FRAMES (RAM_SIZE / PAGE_SIZE)
@@ -12,6 +14,8 @@
 #define PAGE_RESERVED  (1U << 0)  // Physical frame is reserved
 #define PAGE_ALLOCATED (1U << 1)  // Physical frame is allocated
 #define PAGE_FREE     (1U << 2)  // Physical frame is free
+
+#define PMM_ERROR ((size_t)-1)
 
 struct page {
     uint32_t flags;
