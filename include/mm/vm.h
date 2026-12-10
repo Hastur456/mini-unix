@@ -4,7 +4,9 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include <mm/heap.h>
 #include <mm/paging.h>
+#include <lib/string.h>
 
 /*
  * Virtual Memory Manager

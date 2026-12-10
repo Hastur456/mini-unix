@@ -13,6 +13,7 @@ USER_DIR := user
 USER_LIBC_DIR := user/libc
 
 KERNEL_BIN := $(BUILD_DIR)/kernel.bin
+ARCH ?= x86
 
 # ----------------------------------------------------------------------
 # User program
@@ -88,6 +89,7 @@ CFLAGS := \
 	-Wextra \
 	-MMD \
 	-MP \
+	-Iinclude/arch/$(ARCH) \
 	-Iinclude \
 	-Dkmain=kernel_main
 
@@ -102,6 +104,7 @@ USER_CFLAGS := \
 	-nostartfiles \
 	-Wall \
 	-Wextra \
+	-Iinclude/arch/$(ARCH) \
 	-Iinclude \
 	-Iuser
 
@@ -109,6 +112,7 @@ TEST_CFLAGS := \
     -std=c99 \
     -Wall \
     -Wextra \
+	-Iinclude/arch/$(ARCH) \
     -Iinclude \
     -include kernel/errno.h
 

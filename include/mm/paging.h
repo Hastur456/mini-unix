@@ -31,11 +31,17 @@
 #define PAGE_FRAME_MASK     0xFFFFF000
 #define PAGE_OFFSET_MASK    0x00000FFF  
 
+#define PHYS_TO_VIRT(addr) \
+    ((void *)((uintptr_t)(addr) + HHDM_OFFSET))
+
+#define VIRT_TO_PHYS(addr) \
+    ((uintptr_t)(addr) - HHDM_OFFSET)
+
 #define PFN_TO_VIRT(pfn) \
-    ((void *)(((uint32_t)(pfn) << PAGE_SHIFT) + HHDM_OFFSET))
+    ((void *)(((uintptr_t)(pfn) << PAGE_SHIFT) + HHDM_OFFSET))
 
 #define VIRT_TO_PFN(addr) \
-    ((void *)(((uint32_t)(addr) - HHDM_OFFSET) >> PAGE_SHIFT))
+    ((uintptr_t)(((uintptr_t)(addr) - HHDM_OFFSET) >> PAGE_SHIFT))
 
 /* Virtual address indexes */
 
@@ -47,6 +53,8 @@
 
 #define PAGE_OFFSET(addr) \
     ((uint32_t)(addr) & PAGE_OFFSET_MASK)
+
+#define KERNEL_PDE_START 768
 
 /* Page directory entry */
 typedef uint32_t page_directory_entry_t;
@@ -64,9 +72,13 @@ typedef struct page_table {
     page_table_entry_t entries[PAGE_ENTRIES];
 } page_table_t;
 
+
 /*
  * Paging initialization
  */
+
+/* Mapping of kernel page directory */
+extern page_directory_t *kernel_page_directory;
 
 /* Initialize paging subsystem */
 int paging_init(void);

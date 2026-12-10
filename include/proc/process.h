@@ -4,11 +4,33 @@
 #include <errno.h>
 #include <stddef.h>
 #include <fs/vfs.h>
+#include <mm/vm.h>
+#include <context.h>
 
 #define OPEN_MAX 32
 
+typedef enum {
+    PROCESS_NEW,
+    PROCESS_READY,
+    PROCESS_RUNNING,
+    PROCESS_BLOCKED,
+    PROCESS_ZOMBIE,
+    PROCESS_TERMINATED
+} process_state_t;
+
 typedef struct process {
+    pid_t pid;
+    process_state_t state;
+
+    cpu_context_t context;
+
+    void *kernel_stack;
+    size_t kernel_stack_size;
+
+    vm_space_t *vm_space;
+
     file_t *files[OPEN_MAX];
+
 } process_t;
 
 void process_init(process_t *proc);
