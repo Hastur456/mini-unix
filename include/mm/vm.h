@@ -7,6 +7,8 @@
 #include <mm/heap.h>
 #include <mm/paging.h>
 #include <lib/string.h>
+#include <stdbool.h>
+#include <proc/process.h>
 
 /*
  * Virtual Memory Manager
@@ -123,7 +125,8 @@ int vm_region_map(
 int vm_region_unmap(
     vm_space_t *space,
     uint32_t virtual_address,
-    size_t size
+    size_t size,
+    bool free_phys
 );
 
 /*

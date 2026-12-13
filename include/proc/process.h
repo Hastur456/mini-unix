@@ -4,10 +4,11 @@
 #include <errno.h>
 #include <stddef.h>
 #include <fs/vfs.h>
-#include <mm/vm.h>
 #include <context.h>
 
 #define OPEN_MAX 32
+
+struct vm_space;
 
 typedef enum {
     PROCESS_NEW,
@@ -27,7 +28,7 @@ typedef struct process {
     void *kernel_stack;
     size_t kernel_stack_size;
 
-    vm_space_t *vm_space;
+    struct vm_space *vm_space;
 
     file_t *files[OPEN_MAX];
 
@@ -37,5 +38,8 @@ void process_init(process_t *proc);
 int process_alloc_fd(process_t *proc);
 file_t *process_get_file(process_t *proc, int fd);
 int process_close_fd(process_t *proc, int fd);
+
+void process_set_current(process_t *proc);
+process_t *process_current(void);
 
 #endif

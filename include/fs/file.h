@@ -26,5 +26,6 @@ struct file {
 
 struct file *file_create(struct vnode *node, uint32_t flags);
 void file_destroy(struct file *file);
+void file_close(struct file *file);
 
 #endif
