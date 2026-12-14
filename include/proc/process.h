@@ -5,8 +5,10 @@
 #include <stddef.h>
 #include <fs/vfs.h>
 #include <context.h>
+#include <types.h>
 
 #define OPEN_MAX 32
+#define KERNEL_STACK_SIZE 8192
 
 struct vm_space;
 
@@ -34,7 +36,8 @@ typedef struct process {
 
 } process_t;
 
-void process_init(process_t *proc);
+void process_init(process_t *proc, pid_t pid);
+process_t *process_create(pid_t pid);
 int process_alloc_fd(process_t *proc);
 file_t *process_get_file(process_t *proc, int fd);
 int process_close_fd(process_t *proc, int fd);

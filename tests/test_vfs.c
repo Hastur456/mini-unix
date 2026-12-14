@@ -40,7 +40,7 @@ void kfree(void *ptr)
     free(ptr);
 }
 
-void process_init(process_t *proc)
+void process_init(process_t *proc, pid_t pid)
 {
     if (!proc)
         return;
@@ -274,7 +274,7 @@ static void test_reset(void)
     test_file_ops.write = test_write;
 
     vfs_init();
-    process_init(&test_proc);
+    process_init(&test_proc, 0);
 
     test_root = test_new_node(
         "/",

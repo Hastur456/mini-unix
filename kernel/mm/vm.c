@@ -4,6 +4,58 @@
 #define VM_USER_START  0x00400000
 #define VM_USER_END    0xC0000000
 
+int vm_region_unmap(
+    vm_space_t *space,
+    uint32_t virtual_address,
+    size_t size,
+    bool free_phys
+) {
+    uintptr_t start;
+    uintptr_t end;
+    uintptr_t address;
+    uintptr_t physical_address;
+    size_t pfn;
+
+    if (!space || !space->directory || size == 0)
+        return VM_INVALID;
+
+    if ((virtual_address & (PAGE_SIZE - 1)) != 0)
+        return VM_INVALID;
+
+    if ((size & (PAGE_SIZE - 1)) != 0)
+        return VM_INVALID;
+
+    start = virtual_address;
+
+    if (size > UINTPTR_MAX - start)
+        return VM_INVALID;
+
+    end = start + size;
+
+    if (start < space->start || end > space->end)
+        return VM_INVALID;
+
+    for (address = start; address < end; address += PAGE_SIZE) {
+        physical_address = 0;
+
+        if (page_get(space->directory,
+                     address,
+                     &physical_address) != 0)
+            continue;
+
+        if (page_unmap(space->directory, address) != 0)
+            return VM_ERROR;
+
+        if (free_phys) {
+            pfn = VIRT_TO_PFN(PHYS_TO_VIRT(physical_address));
+
+            pmm_free_page(pfn);
+        }
+    }
+
+    return VM_SUCCESS;
+}
+
 vm_space_t *vm_space_create(void) {
     vm_space_t *space = kmalloc(sizeof(vm_space_t));
 
@@ -34,15 +86,6 @@ vm_space_t *vm_space_create(void) {
     space->end = VM_USER_END;
 
     return space;
-}
-
-int vm_region_unmap(
-    vm_space_t *space,
-    uint32_t virtual_address,
-    size_t size,
-    bool free_phys
-) {
-    return VM_ERROR;
 }
 
 void vm_space_destroy(vm_space_t *space) {

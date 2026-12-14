@@ -7,6 +7,7 @@
 /* Page configuration */
 
 #define HHDM_OFFSET 0xC0000000
+#define KERNEL_PDE_START 768
 
 #define PAGE_SIZE           4096
 #define PAGE_SHIFT          12
@@ -53,8 +54,6 @@
 
 #define PAGE_OFFSET(addr) \
     ((uint32_t)(addr) & PAGE_OFFSET_MASK)
-
-#define KERNEL_PDE_START 768
 
 /* Page directory entry */
 typedef uint32_t page_directory_entry_t;

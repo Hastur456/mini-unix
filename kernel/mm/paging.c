@@ -137,3 +137,165 @@ page_table_t *page_table_get(
         physical_address + HHDM_OFFSET
     );
 }
+
+/*
+ * Page mapping
+ */
+
+int page_map(
+    page_directory_t *directory,
+    uint32_t virtual_address,
+    uint32_t physical_address,
+    uint32_t flags
+) {
+    uint32_t directory_idx;
+    uint32_t table_idx;
+
+    page_table_t *table;
+    page_table_entry_t *entry;
+
+    if (!directory) return -1;
+
+    if ((virtual_address & PAGE_OFFSET_MASK) 
+        || (physical_address & PAGE_OFFSET_MASK)) 
+        return -1;
+
+    directory_idx = PAGE_DIRECTORY_INDEX(virtual_address);
+    table_idx = PAGE_TABLE_INDEX(virtual_address);
+
+    if (!(directory->entries[directory_idx] & PAGE_PRESENT)) {
+        uint32_t table_phys = pmm_alloc_page();
+
+        if (table_phys == PMM_ERROR) 
+            return -1;
+
+        table = (page_table_t *)PHYS_TO_VIRT(table_phys);
+
+        memset(table, 0, sizeof(page_table_t));
+
+        directory->entries[directory_idx] = 
+            table_phys | PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER;
+    } 
+    else {
+        uint32_t table_phys = 
+            directory->entries[directory_idx] & PAGE_FRAME_MASK;
+
+        table = (page_table_t *)PHYS_TO_VIRT(table_phys);
+    }
+
+    entry = &table->entries[table_idx];
+
+    if (*entry & PAGE_PRESENT) 
+        return -1;
+
+    *entry = (physical_address & PAGE_FRAME_MASK) | flags | PAGE_PRESENT;
+
+    if (page_directory_current() == directory) 
+        paging_invalidate_page(virtual_address);
+
+    return 0;
+}
+
+int page_unmap(
+    page_directory_t *directory,
+    uint32_t virtual_address
+) {
+    uint32_t directory_idx;
+    uint32_t table_idx;
+
+    page_table_t *table;
+    page_table_entry_t *entry;
+
+    if (!directory) return -1;
+
+    if (virtual_address & PAGE_OFFSET_MASK) 
+        return -1;
+
+    directory_idx = PAGE_DIRECTORY_INDEX(virtual_address);
+    table_idx = PAGE_TABLE_INDEX(virtual_address);
+
+    if (!(directory->entries[directory_idx] & PAGE_PRESENT))
+        return -1;
+
+    table = page_table_get(directory, virtual_address);
+
+    if (!table) 
+        return -1;
+
+    entry = &table->entries[table_idx];
+
+    if (!(*entry & PAGE_PRESENT))
+        return -1;
+
+    *entry = 0;
+
+    if (page_directory_current() == directory) 
+        paging_invalidate_page(virtual_address);
+
+    return 0;
+}
+
+int page_get(
+    page_directory_t *directory,
+    uint32_t virtual_address,
+    uint32_t *physical_address
+) {
+    uint32_t directory_idx;
+    uint32_t table_idx;
+
+    page_table_t *table;
+    page_table_entry_t *entry;
+
+    if (!directory || !physical_address)
+        return -1;
+
+    directory_idx = PAGE_DIRECTORY_INDEX(virtual_address);
+    table_idx = PAGE_TABLE_INDEX(virtual_address);
+
+    if (!(directory->entries[directory_idx] & PAGE_PRESENT))
+        return -1;
+
+    table = page_table_get(directory, virtual_address);
+
+    if (!table) 
+        return -1;
+
+    entry = &table->entries[table_idx];
+
+    if (!(*entry & PAGE_PRESENT))
+        return -1;
+
+    *physical_address = (*entry & PAGE_FRAME_MASK) |
+        PAGE_OFFSET(virtual_address);
+
+    return 0;
+}
+
+/*
+ * TLB management
+ */
+
+void paging_invalidate_page(uint32_t virtual_address) {
+    asm volatile (
+        "invlpg (%0)"
+        :
+        : "r" (virtual_address)
+        : "memory"
+    );
+}
+
+void paging_flush_tlb(void) {
+    uint32_t cr3;
+
+    asm volatile (
+        "mov %%cr3, %0"
+        : "=r" (cr3)
+    );
+
+    asm volatile (
+        "mov %0, %%cr3"
+        :
+        : "r" (cr3)
+        : "memory"
+    );
+}
