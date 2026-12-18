@@ -9,6 +9,7 @@
 #include <lib/string.h>
 #include <stdbool.h>
 #include <proc/process.h>
+#include <lib/list.h>
 
 /*
  * Virtual Memory Manager
@@ -48,8 +49,7 @@ typedef struct vm_region {
     uint32_t flags;
     uint32_t state;
 
-    struct vm_region *next;
-    struct vm_region *prev;
+    struct list_head list;
 } vm_region_t;
 
 /*
@@ -65,7 +65,7 @@ typedef struct vm_space {
 
     struct page_directory *directory;
 
-    vm_region_t *regions;
+    struct list_head regions;
 } vm_space_t;
 
 /*
@@ -152,6 +152,12 @@ int vm_address_is_mapped(
 
 /* Find region containing virtual address */
 vm_region_t *vm_region_find(
+    vm_space_t *space,
+    uint32_t virtual_address
+);
+
+/* Check address in space regions of not*/
+int vm_address_in_region(
     vm_space_t *space,
     uint32_t virtual_address
 );
