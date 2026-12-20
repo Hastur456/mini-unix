@@ -10,6 +10,7 @@
 #include <stdbool.h>
 #include <proc/process.h>
 #include <lib/list.h>
+#include <mm/pmm.h>
 
 /*
  * Virtual Memory Manager

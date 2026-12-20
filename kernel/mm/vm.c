@@ -4,6 +4,47 @@
 #define VM_USER_START  0x00400000
 #define VM_USER_END    0xC0000000
 
+/*
+ * VM initialization
+ */
+
+int vm_init(void)
+{
+    if (!kernel_page_directory)
+        return VM_ERROR;
+
+    for (size_t i = KERNEL_PDE_START; i < PAGE_ENTRIES; i++) {
+        page_directory_entry_t pde = kernel_page_directory->entries[i];
+
+        if (pde & PAGE_PRESENT)
+            continue;
+
+        page_table_t *table = page_table_create();
+        if (!table)
+            return VM_NO_MEMORY;
+
+        kernel_page_directory->entries[i] =
+            (uint32_t)VIRT_TO_PHYS(table) | PAGE_PRESENT | PAGE_WRITABLE;
+    }
+
+    paging_flush_tlb();
+
+    return VM_SUCCESS;
+}
+
+uint32_t vm_flags_to_pte(uint32_t flags)
+{
+    uint32_t pte = PAGE_PRESENT;
+
+    if (flags & VM_WRITE)
+        pte |= PAGE_WRITABLE;
+
+    if (flags & VM_USER)
+        pte |= PAGE_USER;
+
+    return pte;
+}
+
 int vm_address_translate(
     vm_space_t *space,
     uint32_t virtual_address,
@@ -27,17 +68,12 @@ int vm_address_is_mapped(
     vm_space_t *space,
     uint32_t virtual_address
 ) {
-    if (!space) return VM_ERROR;
+    if (!space)
+        return 0;
 
     uint32_t phys_address;
 
-    int result = page_get(
-        space->directory,
-        virtual_address,
-        &phys_address
-    );
-
-    return result;
+    return page_get(space->directory, virtual_address, &phys_address) == 0;
 }
 
 int vm_region_map(
@@ -253,6 +289,7 @@ int vm_region_insert(
         return VM_INVALID;
 
     vm_region_t *cur;
+    struct list_head *insert_before = &space->regions;
 
     list_for_each_entry(cur, &space->regions, list) {
         uint64_t cs = cur->base;
@@ -262,19 +299,55 @@ int vm_region_insert(
             return VM_ALREADY_MAPPED;
 
         if (start < cs) {
-            list_add_tail(&region->list, &cur->list);
-            goto inserted;
+            insert_before = &cur->list;
+            break;
         }
     }
 
-    list_add_tail(&region->list, &space->regions);
+    list_add_tail(&region->list, insert_before);
 
-inserted:
     space->total_size += region->size;
     region->state = VM_REGION_ALLOCATED;
 
     return VM_SUCCESS;
 }
+
+int vm_region_remove(
+    vm_space_t *space,
+    vm_region_t *region
+) {
+    if (!space || !region)
+        return VM_INVALID;
+
+    if (!region->size)
+        return VM_INVALID;
+
+    vm_region_t *cur;
+    bool found = false; 
+
+    list_for_each_entry(cur, &space->regions, list) {
+        if (cur == region) {
+            found = true;
+            break;
+        }
+    }
+
+    if (!found) return VM_REGION_MAPPED;
+
+    if (space->total_size < region->size)
+        return VM_ERROR;
+
+    list_del_init(&cur->list);
+
+    space->total_size -= region->size;
+    region->state = VM_REGION_FREE;
+
+    return VM_SUCCESS;
+}
+
+/*
+ * Address space management
+ */
 
 vm_space_t *vm_space_create(void) {
     vm_space_t *space = kmalloc(sizeof(vm_space_t));
@@ -367,4 +440,112 @@ vm_space_t *vm_space_current(void) {
     if (!cur_space) return NULL;
 
     return cur_space;
+}
+
+/*
+ * Virtual memory allocation
+ */
+
+static void *vm_alloc_rollback(
+    vm_space_t *space,
+    vm_region_t *region,
+    uint32_t mapped_bytes
+) {
+    if (mapped_bytes > 0)
+        vm_region_unmap(space, region->base, mapped_bytes, true);
+
+    vm_region_remove(space, region);
+    kfree(region);
+
+    return NULL;
+}
+
+void *vm_alloc(vm_space_t *space, size_t size, uint32_t flags)
+{
+    if (!space || !space->directory || size == 0)
+        return NULL;
+
+    if (size > SIZE_MAX - (PAGE_SIZE - 1))
+        return NULL;
+
+    size = (size + PAGE_SIZE - 1) & ~(size_t)(PAGE_SIZE - 1);
+
+    uint32_t va;
+
+    if (vm_region_find_free(space, size, &va) != VM_SUCCESS)
+        return NULL;
+
+    vm_region_t *r = kmalloc(sizeof(*r));
+
+    if (!r)
+        return NULL;
+
+    r->base  = va;
+    r->size  = size;
+    r->flags = flags;
+    r->state = VM_REGION_FREE;
+
+    if (vm_region_insert(space, r) != VM_SUCCESS) {
+        kfree(r);
+        return NULL;
+    }
+
+    uint32_t pte = vm_flags_to_pte(flags);
+
+    for (uint32_t off = 0; off < size; off += PAGE_SIZE) {
+        size_t pfn = pmm_alloc_page();
+
+        if (pfn == PMM_ERROR)
+            return vm_alloc_rollback(space, r, off);
+
+        /* Обнуляем через HHDM до маппинга: пользователь не увидит чужие данные */
+        memset(PFN_TO_VIRT(pfn), 0, PAGE_SIZE);
+
+        if (page_map(space->directory, va + off,
+                     (uint32_t)(pfn << PAGE_SHIFT), pte) != 0) {
+            pmm_free_page(pfn);
+            return vm_alloc_rollback(space, r, off);
+        }
+    }
+
+    r->state = VM_REGION_MAPPED;
+
+    return (void *)va;
+}
+
+int vm_free(
+    vm_space_t *space,
+    void *address
+) {
+    if (!space || !address)
+        return VM_ERROR;
+
+    vm_region_t *region = vm_region_find(
+        space,
+        (uint32_t)(uintptr_t)address
+    );
+
+    if (!region)
+        return VM_NOT_MAPPED;
+
+    bool free_phys = !(region->flags & VM_SHARED);
+
+    int result = vm_region_unmap(
+        space,
+        region->base,
+        region->size,
+        free_phys
+    );
+
+    if (result != VM_SUCCESS)
+        return result;
+
+    result = vm_region_remove(space, region);
+
+    if (result != VM_SUCCESS)
+        return result;
+
+    kfree(region);
+
+    return VM_SUCCESS;
 }

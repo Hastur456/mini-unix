@@ -4,10 +4,70 @@
 
 page_directory_t *kernel_page_directory = NULL;
 
-int paging_init(void);
-void paging_enable(void);
-void paging_disable(void);
-int paging_is_enabled(void);
+int paging_init(void)
+{
+    if (paging_is_enabled())
+        return 0;
+
+    if (!kernel_page_directory)
+        return -1;
+
+    page_directory_load(kernel_page_directory);
+
+    paging_enable();
+
+    return 0;
+}
+
+void paging_enable(void)
+{
+    uint32_t cr0;
+
+    __asm__ volatile (
+        "mov %%cr0, %0"
+        : "=r"(cr0)
+    );
+
+    cr0 |= (1 << 31);
+
+    __asm__ volatile (
+        "mov %0, %%cr0"
+        :
+        : "r"(cr0)
+        : "memory"
+    );
+}
+
+void paging_disable(void)
+{
+    uint32_t cr0;
+
+    __asm__ volatile (
+        "mov %%cr0, %0"
+        : "=r"(cr0)
+    );
+
+    cr0 &= ~(1 << 31);
+
+    __asm__ volatile (
+        "mov %0, %%cr0"
+        :
+        : "r"(cr0)
+        : "memory"
+    );
+}
+
+int paging_is_enabled(void)
+{
+    uint32_t cr0;
+
+    __asm__ volatile (
+        "mov %%cr0, %0"
+        : "=r"(cr0)
+    );
+
+    return (cr0 & (1 << 31)) != 0;
+}
 
 static inline uintptr_t paging_read_cr3(void) {
     uintptr_t cr3;
