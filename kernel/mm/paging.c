@@ -4,18 +4,64 @@
 
 page_directory_t *kernel_page_directory = NULL;
 
+// int paging_init(void)
+// {
+//     if (paging_is_enabled())
+//         return 0;
+
+//     kernel_page_directory = page_directory_create();
+
+//     if (!kernel_page_directory)
+//         return -1;
+
+//     /* Kernel memory mappings. */
+
+//     page_directory_load(kernel_page_directory);
+
+//     paging_enable();
+
+//     return 0;
+// }
+
+
+#define IDENTITY_PDES 4   /* первые 16 МБ: ядро, стек, VGA */
+
 int paging_init(void)
 {
     if (paging_is_enabled())
         return 0;
 
-    if (!kernel_page_directory)
+    size_t pfn = pmm_alloc_page();
+    if (pfn == PMM_ERROR)
         return -1;
 
-    page_directory_load(kernel_page_directory);
+    /* paging is enebled, that writing to PHYSICAL address */
+    uint32_t dir_phys = pfn << PAGE_SHIFT;
+    page_directory_t *dir = (page_directory_t *)dir_phys;
+    memset(dir, 0, sizeof(*dir));
 
+    uint32_t flags = PAGE_PRESENT | PAGE_WRITABLE | PAGE_SIZE_4MB;
+
+    /* identity mapping */
+    for (uint32_t i = 0; i < IDENTITY_PDES; i++)
+        dir->entries[i] = (i << 22) | flags;
+
+    /* HHDM: 0xC0000000..0xFFFFFFFF -> phys 0..1 GB */
+    for (uint32_t i = 0; i < PAGE_ENTRIES - KERNEL_PDE_START; i++)
+        dir->entries[KERNEL_PDE_START + i] = (i << 22) | flags;
+
+    dir->entries[0] |= PAGE_USER;   
+
+    /* enable PSE, otherwise the 4MB bit is ignored */
+    uint32_t cr4;
+    __asm__ volatile ("mov %%cr4, %0" : "=r"(cr4));
+    cr4 |= (1 << 4);
+    __asm__ volatile ("mov %0, %%cr4" : : "r"(cr4));
+
+    __asm__ volatile ("mov %0, %%cr3" : : "r"(dir_phys) : "memory");
     paging_enable();
 
+    kernel_page_directory = PHYS_TO_VIRT(dir_phys);
     return 0;
 }
 

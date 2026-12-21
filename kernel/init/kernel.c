@@ -18,6 +18,11 @@
 
 #include <boot/multiboot.h>
 
+#include <mm/pmm.h>
+#include <mm/paging.h>
+#include <mm/vm.h>
+#include <mm/heap.h>
+
 extern void user_init(void);
 extern void enter_user_mode(uint32_t entry);
 
@@ -34,6 +39,7 @@ void kernel_main(
     const struct multiboot_info *mbi =
         (const struct multiboot_info *)(uintptr_t)mbi_addr;
 
+    /* Physical Memory Manager. */
     int status = pmm_init(
         mbi,
         (uint64_t)(uintptr_t)&kernel_start,
@@ -45,11 +51,27 @@ void kernel_main(
         return;
     }
 
-    /* HEAP */
+    /* Paging. */
+    status = paging_init();
+
+    if (status < 0) {
+        kprintf("paging_init failed: %d\n", status);
+        return;
+    }
+
+    /* Heap. */
     heap_init(
         (void *)HEAP_START,
         HEAP_SIZE
     );
+
+    /* Virtual Memory Manager. */
+    status = vm_init();
+
+    if (status < 0) {
+        kprintf("vm_init failed: %d\n", status);
+        return;
+    }
 
     /* Console. */
     tty_init();
@@ -68,29 +90,19 @@ void kernel_main(
     /* VFS. */
     vfs_init();
 
-    /* TMPFS */
+    /* TMPFS. */
     int err = tmpfs_init();
-    if (err < 0) {
-        kprintf(
-            "tmpfs_init failed: %d\n",
-            err
-        );
 
+    if (err < 0) {
+        kprintf("tmpfs_init failed: %d\n", err);
         return;
     }
 
-    /* Mount fo Tmpfs to VFS*/
-    err = vfs_mount(
-        "/",
-        "tmpfs",
-        NULL
-    );
-    if (err < 0) {
-        kprintf(
-            "tmpfs mount failed: %d\n",
-            err
-        );
+    /* Mount TMPFS. */
+    err = vfs_mount("/", "tmpfs", NULL);
 
+    if (err < 0) {
+        kprintf("tmpfs mount failed: %d\n", err);
         return;
     }
 
@@ -98,15 +110,11 @@ void kernel_main(
     err = tty_device_init();
 
     if (err < 0) {
-        kprintf(
-            "tty_device_init failed: %d\n",
-            err
-        );
-
+        kprintf("tty_device_init failed: %d\n", err);
         return;
     }
 
-    /* Enable keyboard/timer interrupts. */
+    /* Enable interrupts. */
     interrupt_enable();
 
     /* Embedded shell binary -> userspace. */
