@@ -22,6 +22,7 @@
 #include <mm/paging.h>
 #include <mm/vm.h>
 #include <mm/heap.h>
+#include <mm/page_fault.h>
 
 extern void user_init(void);
 extern void enter_user_mode(uint32_t entry);
@@ -58,6 +59,8 @@ void kernel_main(
         kprintf("paging_init failed: %d\n", status);
         return;
     }
+
+    page_fault_init();
 
     /* Heap. */
     heap_init(

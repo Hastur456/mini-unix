@@ -4,9 +4,14 @@
 #define VM_USER_START  0x00400000
 #define VM_USER_END    0xC0000000
 
+#define VM_KERNEL_START 0xF8000000u
+#define VM_KERNEL_END   0xF9000000u 
+
 /*
  * VM initialization
  */
+
+vm_space_t kernel_space;
 
 int vm_init(void)
 {

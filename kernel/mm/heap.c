@@ -10,6 +10,12 @@ typedef struct block {
 static block_t *head;
 
 void heap_init(void *start, size_t size) {
+    if (!start || size <= sizeof(block_t)) {
+        head = NULL;
+        return;
+    }
+    head = start;
+
     head = start;
     head->magic = BLOCK_MAGIC;
     head->free  = 1;
@@ -18,7 +24,7 @@ void heap_init(void *start, size_t size) {
 }
 
 void *kmalloc(size_t size) {
-    if (size == 0) return NULL;
+    if (size == 0 || size > (size_t)-1 - 7) return NULL;
     size = (size + 7) & ~(size_t)7;
 
     for (block_t *b = head; b; b = b->next) {
@@ -69,6 +75,10 @@ void *krealloc(void *ptr, size_t size) {
         return NULL;
 
     size_t old_size = b->size;
+
+    if (size > (size_t)-1 - 7)
+        return NULL;
+
     size_t need = (size + 7) & ~(size_t)7;
 
     if (need <= old_size)       /* уменьшение: оставляем блок как есть */

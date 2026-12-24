@@ -3,11 +3,13 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include <arch/x86/interrupts.h>
 
 /* Page configuration */
 
 #define HHDM_OFFSET 0xC0000000
 #define KERNEL_PDE_START 768
+#define HHDM_PDES 224
 
 #define PAGE_SIZE           4096
 #define PAGE_SHIFT          12
@@ -16,6 +18,8 @@
 #define PAGE_TABLE_SIZE     (PAGE_ENTRIES * sizeof(uint32_t))
 
 /* Page directory / table flags */
+
+#define PAGE_FAULT_VECTOR 14
 
 #define PAGE_PRESENT        (1 << 0)
 #define PAGE_WRITABLE       (1 << 1)
@@ -116,6 +120,8 @@ page_table_t *page_table_create(void);
 
 /* Destroy a page table */
 void page_table_destroy(page_table_t *table);
+
+int paging_ensure_table(page_directory_t *dir, uint32_t va);
 
 /* Get page table from directory */
 page_table_t *page_table_get(

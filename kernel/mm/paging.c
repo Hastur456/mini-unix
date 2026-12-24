@@ -4,27 +4,7 @@
 
 page_directory_t *kernel_page_directory = NULL;
 
-// int paging_init(void)
-// {
-//     if (paging_is_enabled())
-//         return 0;
-
-//     kernel_page_directory = page_directory_create();
-
-//     if (!kernel_page_directory)
-//         return -1;
-
-//     /* Kernel memory mappings. */
-
-//     page_directory_load(kernel_page_directory);
-
-//     paging_enable();
-
-//     return 0;
-// }
-
-
-#define IDENTITY_PDES 4   /* первые 16 МБ: ядро, стек, VGA */
+#define IDENTITY_PDES 4   /* first 16 МБ: kernel, stack, VGA */
 
 int paging_init(void)
 {
@@ -47,7 +27,7 @@ int paging_init(void)
         dir->entries[i] = (i << 22) | flags;
 
     /* HHDM: 0xC0000000..0xFFFFFFFF -> phys 0..1 GB */
-    for (uint32_t i = 0; i < PAGE_ENTRIES - KERNEL_PDE_START; i++)
+    for (uint32_t i = 0; i < HHDM_PDES; i++)
         dir->entries[KERNEL_PDE_START + i] = (i << 22) | flags;
 
     dir->entries[0] |= PAGE_USER;   
@@ -221,6 +201,25 @@ void page_table_destroy(page_table_t *table)
     pmm_free_page(table_pfn);
 }
 
+int paging_ensure_table(page_directory_t *dir, uint32_t va)
+{
+    uint32_t idx = PAGE_DIRECTORY_INDEX(va);
+
+    if (dir->entries[idx] & PAGE_PRESENT)
+        return page_table_get(dir, va) ? 0 : -1;
+
+    page_table_t *table = page_table_create();
+    if (!table)
+        return -1;
+
+    uint32_t flags = PAGE_PRESENT | PAGE_WRITABLE;
+    if (idx < KERNEL_PDE_START)
+        flags |= PAGE_USER;
+
+    dir->entries[idx] = VIRT_TO_PHYS(table) | flags;
+    return 0;
+}
+
 page_table_t *page_table_get(
     page_directory_t *directory,
     uint32_t virtual_address
@@ -270,23 +269,20 @@ int page_map(
     table_idx = PAGE_TABLE_INDEX(virtual_address);
 
     if (!(directory->entries[directory_idx] & PAGE_PRESENT)) {
-        uint32_t table_phys = pmm_alloc_page();
-
-        if (table_phys == PMM_ERROR) 
+        table = page_table_create();
+        if (!table)
             return -1;
 
-        table = (page_table_t *)PHYS_TO_VIRT(table_phys);
+        uint32_t pde_flags = PAGE_PRESENT | PAGE_WRITABLE;
+        if (directory_idx < KERNEL_PDE_START)
+            pde_flags |= PAGE_USER;
 
-        memset(table, 0, sizeof(page_table_t));
-
-        directory->entries[directory_idx] = 
-            table_phys | PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER;
-    } 
+        directory->entries[directory_idx] = VIRT_TO_PHYS(table) | pde_flags;
+    }
     else {
-        uint32_t table_phys = 
-            directory->entries[directory_idx] & PAGE_FRAME_MASK;
-
-        table = (page_table_t *)PHYS_TO_VIRT(table_phys);
+        table = page_table_get(directory, virtual_address);
+        if (!table)
+            return -1;
     }
 
     entry = &table->entries[table_idx];
