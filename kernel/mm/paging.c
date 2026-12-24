@@ -26,7 +26,7 @@ int paging_init(void)
     for (uint32_t i = 0; i < IDENTITY_PDES; i++)
         dir->entries[i] = (i << 22) | flags;
 
-    /* HHDM: 0xC0000000..0xFFFFFFFF -> phys 0..1 GB */
+    /* HHDM: 0xC0000000..0xF7FFFFFF -> phys 0..896 MB */
     for (uint32_t i = 0; i < HHDM_PDES; i++)
         dir->entries[KERNEL_PDE_START + i] = (i << 22) | flags;
 

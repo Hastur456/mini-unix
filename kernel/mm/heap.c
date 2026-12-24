@@ -14,7 +14,6 @@ void heap_init(void *start, size_t size) {
         head = NULL;
         return;
     }
-    head = start;
 
     head = start;
     head->magic = BLOCK_MAGIC;
