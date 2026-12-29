@@ -112,19 +112,19 @@ int vm_region_map(
     if (start < space->start || end > space->end)
         return VM_INVALID;
 
-    for (address = start; address < end; address += PAGE_SIZE) {
-        if (page_map(
-            space->directory,
-            virtual_address,
-            physical_address,
-            flags
-        )) return VM_ERROR;
+    uint32_t pte = vm_flags_to_pte(flags);
 
-        virtual_address += PAGE_SIZE;
+    for (address = start; address < end; address += PAGE_SIZE) {
+        if (page_map(space->directory, address, physical_address, pte)) {
+            if (address > start)
+                vm_region_unmap(space, start, address - start, false);
+            return VM_ERROR;
+        }
+
         physical_address += PAGE_SIZE;
     }
 
-    return 0;
+    return VM_SUCCESS;
 }
 
 int vm_region_unmap(
@@ -337,7 +337,7 @@ int vm_region_remove(
         }
     }
 
-    if (!found) return VM_REGION_MAPPED;
+    if (!found) return VM_NOT_MAPPED;
 
     if (space->total_size < region->size)
         return VM_ERROR;
@@ -361,6 +361,8 @@ vm_space_t *vm_space_create(void) {
         return NULL;
 
     memset(space, 0, sizeof(vm_space_t));
+
+    INIT_LIST_HEAD(&space->regions);
 
     space->directory = page_directory_create();
 
@@ -465,9 +467,10 @@ static void *vm_alloc_rollback(
     return NULL;
 }
 
-void *vm_alloc(vm_space_t *space, size_t size, uint32_t flags)
+void *vm_alloc_impl(vm_space_t *space, size_t size, uint32_t flags,
+                    vm_frame_alloc_t alloc_frame)
 {
-    if (!space || !space->directory || size == 0)
+    if (!space || !space->directory || size == 0 || !alloc_frame)
         return NULL;
 
     if (size > SIZE_MAX - (PAGE_SIZE - 1))
@@ -498,7 +501,7 @@ void *vm_alloc(vm_space_t *space, size_t size, uint32_t flags)
     uint32_t pte = vm_flags_to_pte(flags);
 
     for (uint32_t off = 0; off < size; off += PAGE_SIZE) {
-        size_t pfn = pmm_alloc_page();
+        size_t pfn = alloc_frame();
 
         if (pfn == PMM_ERROR)
             return vm_alloc_rollback(space, r, off);
@@ -516,6 +519,11 @@ void *vm_alloc(vm_space_t *space, size_t size, uint32_t flags)
     r->state = VM_REGION_MAPPED;
 
     return (void *)va;
+}
+
+void *vm_alloc(vm_space_t *space, size_t size, uint32_t flags)
+{
+    return vm_alloc_impl(space, size, flags, pmm_alloc_page);
 }
 
 int vm_free(

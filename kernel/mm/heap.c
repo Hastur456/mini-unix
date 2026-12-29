@@ -1,4 +1,5 @@
 #include <mm/heap.h>
+#include <lib/string.h>
 
 typedef struct block {
     uint32_t magic;          /* 0xB10CB10C живой, помогает ловить double free */

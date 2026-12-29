@@ -378,7 +378,7 @@ int page_get(
  */
 
 void paging_invalidate_page(uint32_t virtual_address) {
-    asm volatile (
+    __asm__ volatile (
         "invlpg (%0)"
         :
         : "r" (virtual_address)
@@ -389,12 +389,12 @@ void paging_invalidate_page(uint32_t virtual_address) {
 void paging_flush_tlb(void) {
     uint32_t cr3;
 
-    asm volatile (
+    __asm__ volatile (
         "mov %%cr3, %0"
         : "=r" (cr3)
     );
 
-    asm volatile (
+    __asm__ volatile (
         "mov %0, %%cr3"
         :
         : "r" (cr3)

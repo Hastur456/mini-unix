@@ -140,7 +140,10 @@ TEST_BINS := \
 	$(BUILD_DIR)/test_list \
 	$(BUILD_DIR)/test_bitmap \
 	$(BUILD_DIR)/test_pmm \
-	$(BUILD_DIR)/test_pmm_integration 
+	$(BUILD_DIR)/test_pmm_integration \
+	$(BUILD_DIR)/test_paging \
+	$(BUILD_DIR)/test_heap \
+	$(BUILD_DIR)/test_vm
 
 # ----------------------------------------------------------------------
 # Phony targets
@@ -336,6 +339,23 @@ $(BUILD_DIR)/test_pmm_integration: tests/test_pmm_integration.c
 		tests/test_pmm_integration.c \
 		tests/assert.c \
 		-o $@
+
+$(BUILD_DIR)/test_paging: tests/test_paging.c tests/mock_paging.c kernel/mm/paging.c tests/assert.c
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(TEST_CFLAGS) -m32 -fno-pie -no-pie -Wl,-z,muldefs \
+		tests/test_paging.c tests/mock_paging.c kernel/mm/paging.c tests/assert.c \
+		-o $@
+
+$(BUILD_DIR)/test_heap: tests/test_heap.c kernel/mm/heap.c tests/assert.c
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(TEST_CFLAGS) -g -m32 $^ -o $@
+
+$(BUILD_DIR)/test_vm: tests/test_vm.c tests/mock_paging.c tests/mock_heap.c \
+		tests/mock_process.c kernel/mm/paging.c kernel/mm/vm.c \
+		kernel/mm/heap.c kernel/lib/list.c tests/assert.c
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(TEST_CFLAGS) -g -m32 -fno-pie -no-pie \
+		-Wl,-z,muldefs -Wl,--wrap=heap_init $^ -o $@
 
 test: $(TEST_BINS)
 	@for test in $(TEST_BINS); do $$test; done

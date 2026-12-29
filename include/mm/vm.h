@@ -69,6 +69,8 @@ typedef struct vm_space {
     struct list_head regions;
 } vm_space_t;
 
+typedef size_t (*vm_frame_alloc_t)(void);
+
 /*
  * VM initialization
  */
