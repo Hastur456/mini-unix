@@ -39,3 +39,14 @@ void file_destroy(struct file *file) {
 
     kfree(file);
 }
+
+void file_close(struct file *file) {
+    if (!file)
+        return;
+
+    file->refcount--;
+
+    if (file->refcount <= 0) {
+        file_destroy(file);
+    }
+}
